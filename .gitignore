@@ -1,0 +1,13 @@
+.DS_Store
+.idea/
+.vscode/
+.env
+.env.*
+!.env.example
+*.log
+**/build/
+**/target/
+**/.gradle/
+**/.dart_tool/
+**/.flutter-plugins-dependencies
+**/coverage/
