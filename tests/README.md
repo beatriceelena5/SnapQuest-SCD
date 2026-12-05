@@ -28,7 +28,7 @@ python3 -m json.tool infrastructure/keycloak/snapquest-realm.json > /dev/null
 git diff --check
 ```
 
-`mvn verify` pentru Contest generează API-ul, compilează, execută 19 teste Java pentru service, securitate și CORS și împachetează aplicația. Evaluation păstrează verificările sale inițiale. `docker stack config` validează formatul Swarm și interpolarea; nu dovedește că imaginile pot fi descărcate sau că serviciile pornesc.
+`mvn verify` pentru Contest generează API-ul, compilează, execută 42 de teste Java pentru profiluri, concursuri, securitate și CORS și împachetează aplicația. Evaluation păstrează verificările inițiale și nu este modificat de această etapă. `docker stack config` validează formatul Swarm și interpolarea; nu dovedește singur pornirea serviciilor.
 
 ## Health după deploy
 
@@ -69,7 +69,7 @@ curl --fail "http://localhost:${MINIO_API_PORT}/minio/health/live"
 
 Docker verifică PostgreSQL cu `pg_isready`, Keycloak prin `/health/ready` pe portul intern 9000, Redis prin PING autentificat și MinIO prin endpointul său de health. Inspectează starea health a containerelor pentru confirmare.
 
-Profilurile și securitatea au acum testele de mai jos. Nu există teste pentru funcționalități neimplementate, precum voturi/SnapPoints. După generarea frontendului vor urma `flutter analyze`, `flutter test`, `flutter build web --release` și verificarea paginii servite de Nginx.
+Profilurile, securitatea, concursurile și frontendul au testele de mai jos. Nu există teste pentru funcționalități neimplementate, precum voturi/SnapPoints. `flutter analyze`, `flutter test`, buildul release și verificarea Nginx sunt executate în această etapă.
 
 Rezultatele verificărilor executate efectiv sunt în [docs/verification.md](../docs/verification.md).
 
@@ -134,7 +134,7 @@ flutter test
 cd ..
 ```
 
-Cele 15 teste Flutter acoperă încărcarea, Login/Logout, afișarea profilului și metadatele nullable, PUT înainte de GET, reutilizare, lipsa tokenului, erori HTTP 401/403/503, răspuns JSON invalid, sanitizarea mesajelor și retry. Autentificarea și HTTP sunt simulate în aceste teste; ele nu sunt dovada loginului Keycloak real.
+Cele 34 de teste Flutter includ cele 15 teste existente pentru sesiune/profil și teste pentru modelul concursurilor, conversii locale/UTC, HTTP, lista publică, detalii, formular, Boolean fără default și refresh după POST. Autentificarea și HTTP sunt simulate aici; dovada loginului și persistenței reale este în testele Chrome/PostgreSQL separate.
 
 ## Flutter Web — browser, Keycloak, API și PostgreSQL reale
 
@@ -150,4 +150,21 @@ Verifică 12 scenarii: pagina anonimă, PKCE S256, parolă greșită respinsă r
 
 La final, `psql` confirmă o singură înregistrare pentru participant și zero pentru utilizatorul fără rol. Sunt șterse numai aceste identități și profilurile lor; datele existente rămân. Raportul fără tokenuri și captura profilului sunt în `tests/results/flutter-browser.json` și `flutter-profile.png`, ignorate de Git. Chrome folosește un profil temporar, separat de profilul personal, închis și șters după verificare.
 
-Rezultatele curente și limitele testării sunt în [raportul Flutter SSO](../docs/flutter-sso-verification.md). Commitul backend `3cde8d8` este deja publicat; testele Flutter sunt etapa ulterioară.
+Raportul istoric SSO este în [flutter-sso-verification.md](../docs/flutter-sso-verification.md). Commiturile backend `3cde8d8` și Flutter `83ea839` sunt deja publicate. Rezultatele curente sunt în [raportul concursurilor](../docs/contests-verification.md).
+
+## Concursuri — API, PostgreSQL și formular Chrome reale
+
+După buildul imaginilor `:contests` și actualizarea celor două servicii din stack-ul existent:
+
+```sh
+STACK_NAME=snapquest-setup-check python3 -B tests/contests_e2e.py
+STACK_NAME=snapquest-setup-check python3 -B tests/contests_browser_e2e.py
+```
+
+Rulează-le secvențial, împreună cu regresiile de profil și Flutter de mai sus. Ambele repornesc Contest și verifică persistența; nu le rula în timpul unei demonstrații sau simultan cu alte teste E2E. `SNAPQUEST_MAVEN_REPO_LOCAL` poate selecta cache-ul Maven pentru testul Chrome.
+
+Testul HTTP are 10 scenarii: citire publică, 401/403, 409 fără inserarea profilului, POST 201/Location, relația cu profilul autentic, TIMESTAMPTZ real, vizibilitate imediată, UUID/404/JWT invalid pe GET public, 30 de cereri invalide fără scrieri, reautentificare și restart. Verifică PostgreSQL cu rolul restricționat Contest.
+
+Testul Chrome are opt scenarii UI și o verificare SQL finală: listă anonimă, login organizer, validarea formularului, POST real, refresh, detalii, conversia orei București în UTC, restart/logout/login, acces participant și CORS strict. Tastarea folosește gesturi reale de pointer și `Input.insertText` din Chrome, pentru a activa clientul de editare Flutter. Selecția Boolean este explicită. Nu este adăugat un framework nou de browser.
+
+Scripturile creează identități temporare și elimină numai concursurile acestora, apoi profilurile și conturile proprii. Nu șterg date existente sau volume. Rapoartele `tests/results/contests-http.json`, `contests-browser.json` și captura `contests-detail.png` sunt ignorate de Git și nu conțin tokenuri sau parole. Testele folosesc un profil Chrome temporar, fără modificarea celui personal.

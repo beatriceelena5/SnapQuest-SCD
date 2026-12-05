@@ -2,23 +2,24 @@
 
 Platformă web distribuită pentru organizarea și evaluarea concursurilor fotografice, proiect universitar SCD 2026–2027.
 
-`feature/project-setup` păstrează infrastructura validată la commitul `1286b4f`. Dezvoltarea continuă exclusiv pe `feature/backend-openapi-first`, unde Contest Service implementează autentificarea JWT și profilurile automate OpenAPI-first. Milestone 2 este pe **11 decembrie 2026**.
+`feature/project-setup` păstrează infrastructura validată la commitul `1286b4f`. Dezvoltarea continuă exclusiv pe `feature/backend-openapi-first`, unde Contest Service implementează autentificarea JWT, profilurile automate și concursurile OpenAPI-first. Milestone 2 este pe **11 decembrie 2026**.
 
-Implementarea Keycloak/profiluri este deja salvată și publicată în commitul [`3cde8d8`](https://github.com/beatriceelena5/SnapQuest-SCD/commit/3cde8d855b8451074dc4b4500dadb9d516837679). Etapa curentă adaugă integrarea Flutter Web, fără commit sau push nou până la aprobare.
+Implementarea Keycloak/profiluri este publicată în commitul [`3cde8d8`](https://github.com/beatriceelena5/SnapQuest-SCD/commit/3cde8d855b8451074dc4b4500dadb9d516837679), iar integrarea Flutter SSO în [`83ea839`](https://github.com/beatriceelena5/SnapQuest-SCD/commit/83ea839). Etapa curentă adaugă crearea și citirea publică a concursurilor, fără commit sau push nou până la aprobare.
 
 ## Ce există în această etapă
 
 - `contest-service`: Java 21 / Spring Boot 4.2.0, OpenAPI Generator 7.28.0 și springdoc 3.2.1; `PUT /api/v1/users/me` inițializează idempotent profilul, `GET` îl citește.
 - `evaluation-service`: aceeași bază Spring Boot, cu **două replici în Swarm**.
 - Profiluri persistate prin Spring Data JPA/Hibernate, fără duplicate la cereri concurente; backendurile folosesc baze și roluri PostgreSQL distincte.
-- Spring Security OAuth2 Resource Server validează JWT-urile Keycloak, inclusiv audiența; accesul necesită un rol SnapQuest. Swagger oferă login Authorization Code + PKCE.
+- Spring Security OAuth2 Resource Server validează JWT-urile Keycloak, inclusiv audiența; profilurile necesită un rol SnapQuest, iar crearea concursurilor necesită organizer. Citirea concursurilor este publică. Swagger oferă login Authorization Code + PKCE.
 - Keycloak, o singură instanță PostgreSQL, Redis și MinIO în stack.
 - Aplicație Flutter Web reală: Login Keycloak cu Code + PKCE, inițializare automată PUT, citire GET, profil și Logout. Nginx servește aplicația în **o singură replică frontend**.
 - Health-check-uri și instrucțiuni reproductibile pentru Docker Swarm local.
+- Concursuri OpenAPI-first: POST numai pentru organizer, listă și detalii publice, formular Flutter, persistență JPA și verificare după restart. Exact opt câmpuri de creare aprobate; fără votare sau jurizare implementată.
 
-Fluxul Flutter → Keycloak → JWT → Contest → PostgreSQL rulează în Swarm. Funcționalitățile concursurilor rămân pentru etapele următoare. [Ghidul Flutter și demonstrația M2](frontend/README.md) explică autentificarea și pașii de prezentare; [raportul Flutter SSO](docs/flutter-sso-verification.md) conține verificările efective. Starea M2 este în [docs/milestone-2.md](docs/milestone-2.md).
+Fluxul Flutter → Keycloak → JWT → Contest → PostgreSQL rulează în Swarm pentru profiluri și concursuri. **[Ghidul concursurilor și demonstrația M2](docs/contests-m2.md)** explică implementarea, schema și pașii exacți; [raportul concursurilor](docs/contests-verification.md) conține verificările acestei etape. Starea M2 este în [docs/milestone-2.md](docs/milestone-2.md).
 
-**[Ghidul funcțional Keycloak, Swagger și demonstrația M2](docs/keycloak-profiles.md)** explică implementarea și pașii de prezentare. [Raportul testelor efective](docs/keycloak-profiles-verification.md) include testele Java, Keycloak/PostgreSQL reale și browserul. Configurarea generatorului și IntelliJ este în [contest-service/README.md](contest-service/README.md). [Contractul propus pentru concursuri](docs/proposals/contest-api-v1.md) rămâne neimplementat, în așteptarea aprobării. Strategia SQL pentru profil este aprobată; [accesul local PostgreSQL din IntelliJ](docs/proposals/postgresql-schema-and-local-access.md) rămâne o alegere separată.
+**[Ghidul Keycloak și profilurilor](docs/keycloak-profiles.md)** explică autentificarea și tranzacțiile. Configurarea generatorului și IntelliJ este în [contest-service/README.md](contest-service/README.md), iar [contractul concursurilor](docs/proposals/contest-api-v1.md) este aprobat și implementat. Strategia SQL este idempotentă pentru profiluri și concursuri; [accesul local PostgreSQL din IntelliJ](docs/proposals/postgresql-schema-and-local-access.md) rămâne o alegere separată. [Raportul Flutter SSO](docs/flutter-sso-verification.md) păstrează verificările istorice ale commitului `83ea839`.
 
 ## Cerințe pe macOS
 
@@ -104,12 +105,13 @@ mvn -f contest-service/pom.xml --batch-mode --no-transfer-progress clean verify
 ./evaluation-service/mvnw -f evaluation-service/pom.xml --batch-mode --no-transfer-progress verify
 ```
 
-Faza `generate-sources` validează contractul Contest și generează interfețele/DTO-urile în `target/generated-sources`. `verify` execută testele Java pentru profiluri și securitate, apoi împachetează aplicația. Verificarea separată `bash tests/openapi-generator-compatibility.sh` compilează interfața și DTO-ul unei fixture tehnice într-un proiect temporar, fără a le include în aplicație.
+Faza `generate-sources` validează contractul Contest și generează interfețele/DTO-urile în `target/generated-sources`. `verify` execută testele Java pentru profiluri, concursuri și securitate, apoi împachetează aplicația. Verificarea separată `bash tests/openapi-generator-compatibility.sh` compilează interfața și DTO-ul unei fixture tehnice într-un proiect temporar, fără a le include în aplicație.
 
 Pentru acest branch, după încărcarea `.env`, folosește un tag nou pentru Contest, păstrând imaginea prototipului:
 
 ```sh
-export CONTEST_IMAGE=snapquest/contest-service:flutter-sso
+export CONTEST_IMAGE=snapquest/contest-service:contests
+export FRONTEND_IMAGE=snapquest/frontend:contests
 ```
 
 Construiește imaginile:

@@ -1,18 +1,19 @@
-# Contest Service – OpenAPI-first, Keycloak și profiluri
+# Contest Service – OpenAPI-first, Keycloak, profiluri și concursuri
 
 Java 21, Spring Boot 4.2.0, OpenAPI Generator 7.28.0 și springdoc-openapi 3.2.1. Maven este folosit direct; serviciul nu mai include Maven Wrapper. Evaluation Service nu este reorganizat în această etapă.
 
 ## Ce este implementat
 
-- Un singur contract sursă, `src/main/openapi/contest-api.yaml`: PUT și GET `/api/v1/users/me`, cu exact cele cinci câmpuri de profil aprobate.
+- Un singur contract sursă, `src/main/openapi/contest-api.yaml`: PUT/GET `/api/v1/users/me`, POST/GET `/api/v1/contests`, GET `/api/v1/contests/{contestId}`, cu câmpurile aprobate.
 - Validare și generare Maven în `generate-sources`, cu ieșire în `target/generated-sources/openapi/src/main/java`.
 - Swagger UI citește YAML-ul contractului, cu URL-urile OIDC adaptate mediului; login Authorization Code + PKCE, fără client secret.
 - Conversia configurației Spring în `application.properties`, cu păstrarea PostgreSQL/JPA, Docker Secrets și Actuator.
 - Resource Server JWT verifică semnătura, emitentul, timpul și audiența; rolurile sunt cele din tokenul curent.
 - Entitate și repository JPA reale, schemă SQL idempotentă, serviciu tranzacțional cu protecție la inserări concurente.
 - Teste Java pentru service și securitate; teste E2E cu Keycloak, PostgreSQL, Swarm și browser real.
+- POST `/api/v1/contests` pentru organizer și GET public pentru listă/detalii; entitate Contest, relație obligatorie cu profilul organizatorului, validare și tranzacții JPA.
 
-[Ghidul funcțional și demonstrația M2](../docs/keycloak-profiles.md) explică fluxul, tranzacțiile și fiecare clasă. [Raportul verificărilor](../docs/keycloak-profiles-verification.md) conține rezultatele efective. Nu sunt implementate încă operații pentru concursuri.
+[Ghidul concursurilor M2](../docs/contests-m2.md) explică fluxul, schema și fiecare clasă nouă; [raportul etapei](../docs/contests-verification.md) conține verificările efective. [Ghidul profilurilor](../docs/keycloak-profiles.md) păstrează explicația autentificării și concurenței.
 
 ## POM și generator
 
@@ -28,14 +29,14 @@ Java 21, Spring Boot 4.2.0, OpenAPI Generator 7.28.0 și springdoc-openapi 3.2.1
 | `useJspecify=true` | Folosește adnotările de nulabilitate deja disponibile în dependențele Spring Boot 4 |
 | `useBeanValidation=true` | Generează validările declarate în contract |
 | `useTags=true` | Organizează interfețele după tag-urile operațiilor |
-| `openApiNullable=false` | Fără wrapper `JsonNullable`; username/email sunt nullable, iar API-ul nu primește corp |
+| `openApiNullable=false` | Fără wrapper `JsonNullable`; username/email sunt nullable; cele opt proprietăți ale cererii de concurs sunt obligatorii și nenule |
 | `addCompileSourceRoot=true` | Include automat sursele generate în compilarea Maven |
 | `skipValidateSpec=false` | Un contract invalid oprește generarea |
 | `generateSupportingFiles=false` | POM-ul, aplicația și configurațiile rămân cele scrise manual |
 
 Pachetele generate sunt `ro.snapquest.contest.generated.api` și `ro.snapquest.contest.generated.dto`. Generatorul nu creează entități JPA, repositories, servicii sau mappere. Codul generat se regenerează din YAML; nu se editează manual și nu se adaugă în Git.
 
-Buildul generează `UsersApi`, `UserProfileResponse`, `UserRole` și `ProblemResponse`. `UserProfileController` implementează interfața fără să redeclare rutele. Entitatea `UserProfile` este scrisă manual și nu este DTO. Fixture-ul de compatibilitate separat rămâne disponibil pentru verificarea generatorului.
+Buildul generează `UsersApi`, `UserProfileResponse`, `UserRole`, `ProblemResponse`, `ContestsApi`, `ContestCreateRequest` și `ContestResponse`. Controllerele implementează interfețele fără să redeclare rutele. Entitățile `UserProfile` și `Contest` sunt scrise manual și nu sunt DTO-uri. Fixture-ul de compatibilitate rămâne disponibil.
 
 ## Maven și IntelliJ IDEA
 
@@ -63,7 +64,7 @@ Compilarea nu necesită PostgreSQL. Pornirea aplicației necesită baza sa real�
 
 În Swarm, parola se montează la `/run/secrets/spring.datasource.password`. Importul `optional:configtree:${SNAPQUEST_SECRETS_DIR:/run/secrets/}` transformă numele fișierului în proprietate Spring. Nu se includ parole în POM, contract sau imagine.
 
-Scriptul creează `user_profiles` numai dacă lipsește. Volumele și datele existente sunt păstrate. Configurația JWT separă `KEYCLOAK_ISSUER_URI` public de `KEYCLOAK_JWK_SET_URI` intern și verifică `KEYCLOAK_API_AUDIENCE=contest-service`.
+Scriptul creează `user_profiles` și `contests` numai dacă lipsesc. Volumele și datele existente sunt păstrate. Configurația JWT separă `KEYCLOAK_ISSUER_URI` public de `KEYCLOAK_JWK_SET_URI` intern și verifică `KEYCLOAK_API_AUDIENCE=contest-service`.
 
 ## Swagger UI și resursele Maven
 
@@ -95,7 +96,7 @@ Testul `bash tests/smoke-contest-openapi.sh` verifică YAML-ul servit după subs
 
 Toate cele șase pachete conțin implementări funcționale; nu sunt create clase sau directoare goale. Lista claselor și rolul fiecăreia sunt în [ghidul profilurilor](../docs/keycloak-profiles.md#fișierele-implementării).
 
-Propunerea pentru concursuri este [contest-api-v1.md](../docs/proposals/contest-api-v1.md). Rămâne pentru analiză și aprobare; nu este intrarea generatorului.
+Contractul aprobat și implementat al concursurilor este descris în [contest-api-v1.md](../docs/proposals/contest-api-v1.md); sursa generatorului rămâne YAML-ul din serviciu. POST fără profil local răspunde 409 și nu creează profil. GET listă/detalii este public, dar un Bearer invalid furnizat produce 401. CORS păstrează originile exacte și adaugă GET/POST pentru concursuri; GET/PUT profil este păstrat.
 
 ## Referințe
 

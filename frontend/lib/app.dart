@@ -3,10 +3,34 @@ import 'package:material_ui/material_ui.dart';
 import 'auth/session_controller.dart';
 import 'pages/login_page.dart';
 import 'pages/profile_page.dart';
+import 'pages/contest_list_page.dart';
+import 'pages/contest_create_page.dart';
+import 'services/contest_api.dart';
+import 'models/contest.dart';
 
 class SnapQuestApp extends StatelessWidget {
-  const SnapQuestApp({super.key, required this.controller});
+  const SnapQuestApp({super.key, required this.controller, this.contests});
   final SessionController controller;
+  final ContestApi? contests;
+
+  Future<void> _create(BuildContext context) async {
+    final created = await Navigator.of(context).push<Contest>(
+      MaterialPageRoute(
+        builder: (_) => ContestCreatePage(api: contests!, session: controller),
+      ),
+    );
+    if (created != null && context.mounted) {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ContestListPage(
+            api: contests!,
+            session: controller,
+            created: true,
+          ),
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -25,6 +49,21 @@ class SnapQuestApp extends StatelessWidget {
         appBar: AppBar(
           title: const Text('SnapQuest'),
           actions: [
+            if (contests != null)
+              TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        ContestListPage(api: contests!, session: controller),
+                  ),
+                ),
+                child: const Text('Concursuri'),
+              ),
+            if (contests != null && controller.isOrganizer)
+              TextButton(
+                onPressed: () => _create(context),
+                child: const Text('Creează concurs'),
+              ),
             if (controller.isAuthenticated &&
                 controller.phase != SessionPhase.loading)
               Padding(

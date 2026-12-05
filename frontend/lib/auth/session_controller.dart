@@ -20,6 +20,10 @@ class SessionController extends ChangeNotifier {
   bool _busy = false;
 
   bool get isAuthenticated => authentication.isAuthenticated;
+  bool get isOrganizer =>
+      isAuthenticated &&
+      phase == SessionPhase.profile &&
+      (profile?.roles.contains('organizer') ?? false);
 
   Future<void> initialize() => _run(() async {
     await authentication.initialize();

@@ -9,6 +9,7 @@ import 'auth/oidc_authentication_service.dart';
 import 'auth/session_controller.dart';
 import 'config/app_config.dart';
 import 'services/profile_api.dart';
+import 'services/contest_api.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -19,6 +20,11 @@ void main() {
     authentication: OidcAuthenticationService(config),
     profiles: ProfileApi(baseUri: config.contestApi, client: http.Client()),
   );
-  runApp(SnapQuestApp(controller: controller));
+  runApp(
+    SnapQuestApp(
+      controller: controller,
+      contests: ContestApi(baseUri: config.contestApi, client: http.Client()),
+    ),
+  );
   unawaited(controller.initialize());
 }

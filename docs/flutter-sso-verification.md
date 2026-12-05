@@ -4,7 +4,7 @@
 
 Fluxul Flutter → Keycloak → access token → Contest → PostgreSQL funcționează în browser, cu aplicația release servită prin Nginx în Docker Swarm. Loginul folosește clientul public existent `snapquest-web`, Authorization Code și PKCE S256. Flutter apelează automat PUT, apoi GET `/api/v1/users/me`, afișează profilul, închide sesiunea prin Logout și reutilizează profilul la reautentificare.
 
-Lucrul continuă pe `feature/backend-openapi-first`, de la commitul **`3cde8d855b8451074dc4b4500dadb9d516837679`**, deja creat și publicat pe GitHub. Integrarea Flutter din acest raport nu este comisă/publicată încă. `main`, `feature/project-setup` și Evaluation Service nu au fost modificate; nu au fost create branch-uri și nu s-a executat merge/rebase.
+Raport istoric al integrării Flutter, creată și publicată ulterior în commitul **`83ea839`**, peste fundația **`3cde8d855b8451074dc4b4500dadb9d516837679`**. Ambele sunt deja pe GitHub. `main`, `feature/project-setup` și Evaluation Service au fost păstrate; nu au fost create branch-uri și nu s-a executat merge/rebase. Rezultatele etapei noi de concursuri sunt în [contests-verification.md](contests-verification.md); cifrele de mai jos descriu verificarea istorică SSO.
 
 ## SDK și generare reală
 

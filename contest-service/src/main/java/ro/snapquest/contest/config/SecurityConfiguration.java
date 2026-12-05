@@ -58,6 +58,13 @@ public class SecurityConfiguration {
         configuration.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/v1/users/me", configuration);
+        CorsConfiguration contestCors = new CorsConfiguration(configuration);
+        contestCors.setAllowedMethods(List.of("GET", "POST"));
+        contestCors.setExposedHeaders(List.of("Location"));
+        source.registerCorsConfiguration("/api/v1/contests", contestCors);
+        CorsConfiguration detailCors = new CorsConfiguration(contestCors);
+        detailCors.setAllowedMethods(List.of("GET"));
+        source.registerCorsConfiguration("/api/v1/contests/*", detailCors);
         return source;
     }
 
@@ -76,6 +83,8 @@ public class SecurityConfiguration {
                                 "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/openapi/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/users/me").hasAnyRole(roles)
                         .requestMatchers(HttpMethod.PUT, "/api/v1/users/me").hasAnyRole(roles)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/contests", "/api/v1/contests/*").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/contests").hasRole("organizer")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(resource -> resource.jwt(jwt -> jwt.jwtAuthenticationConverter(converter))
                         .authenticationEntryPoint((request, response, error) -> {
@@ -84,7 +93,9 @@ public class SecurityConfiguration {
                         })
                         .accessDeniedHandler((request, response, error) -> {
                             forbidden.handle(request, response, error);
-                            problems.write(response, HttpStatus.FORBIDDEN, "A SnapQuest role is required.");
+                            String detail = request.getMethod().equals("POST") && request.getRequestURI().equals("/api/v1/contests")
+                                    ? "The organizer role is required." : "A SnapQuest role is required.";
+                            problems.write(response, HttpStatus.FORBIDDEN, detail);
                         }))
                 .build();
     }

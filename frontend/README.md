@@ -2,7 +2,7 @@
 
 Aplicație Flutter reală: Login → Keycloak → profil propriu → Logout. Structura a fost generată cu `flutter create --empty --platforms=web --org ro.snapquest --project-name snapquest --no-pub frontend`, folosind **Flutter 3.50.2 / Dart 3.14.2**. Nginx și Dockerfile-ul existente sunt păstrate; Nginx rămâne în containerul frontendului.
 
-Fundația backend Keycloak/profiluri este deja creată și publicată în commitul [`3cde8d8`](https://github.com/beatriceelena5/SnapQuest-SCD/commit/3cde8d855b8451074dc4b4500dadb9d516837679). Integrarea Flutter continuă pe `feature/backend-openapi-first`, fără commit nou până la aprobare.
+Fundația backend Keycloak/profiluri este publicată în commitul [`3cde8d8`](https://github.com/beatriceelena5/SnapQuest-SCD/commit/3cde8d855b8451074dc4b4500dadb9d516837679), iar integrarea Flutter SSO în [`83ea839`](https://github.com/beatriceelena5/SnapQuest-SCD/commit/83ea839). Etapa curentă adaugă lista publică, detaliile și formularul organizer pentru concursuri pe același branch, fără commit nou până la aprobare. [Ghidul concursurilor M2](../docs/contests-m2.md) conține contractul, clasele și demonstrația completă.
 
 ## SDK pe macOS
 
@@ -43,16 +43,23 @@ frontend/
 │   │   ├── oidc_authentication_service.dart
 │   │   └── session_controller.dart
 │   ├── models/user_profile.dart   # cele cinci câmpuri ale contractului
+│   ├── models/contest.dart        # cerere de opt câmpuri, răspuns, date locale/UTC
 │   ├── services/profile_api.dart  # Bearer access token, PUT și GET
+│   ├── services/contest_api.dart  # GET public și POST cu access token
 │   └── pages/
 │       ├── login_page.dart
-│       └── profile_page.dart
+│       ├── profile_page.dart
+│       ├── contest_list_page.dart
+│       ├── contest_create_page.dart
+│       └── contest_detail_page.dart
 ├── web/
 │   ├── index.html, manifest.json, favicon.png, icons/
 │   └── auth/callback.html, callback.js
 ├── test/
 │   ├── session_controller_test.dart
 │   ├── app_test.dart
+│   ├── contest_test.dart
+│   ├── contest_pages_test.dart
 │   └── helpers/fake_authentication.dart
 ├── pubspec.yaml, pubspec.lock, analysis_options.yaml, .metadata
 ├── Dockerfile, .dockerignore
@@ -140,4 +147,19 @@ mvn -f contest-service/pom.xml --batch-mode --no-transfer-progress clean verify
 STACK_NAME=snapquest-setup-check python3 -B tests/flutter_web_e2e.py
 ```
 
-Testele Flutter folosesc autentificare/API simulate și verifică stările UI și ordinea PUT/GET. Testul separat folosește Chrome, Keycloak, API și PostgreSQL reale; înregistrează numai rezultate fără tokenuri. Folosește transportul Java/Chrome al verificării Swagger existente, fără bibliotecă sau serviciu suplimentar de browser. Rezultatele efective sunt în [raportul Flutter SSO](../docs/flutter-sso-verification.md).
+Testele Flutter folosesc autentificare/API simulate și verifică stările UI, ordinea PUT/GET și concursurile. Testele separate folosesc Chrome, Keycloak, API și PostgreSQL reale; înregistrează numai rezultate fără tokenuri. Folosesc transportul Java/Chrome existent, fără bibliotecă sau serviciu suplimentar de browser. [Raportul Flutter SSO](../docs/flutter-sso-verification.md) este istoric; [raportul concursurilor](../docs/contests-verification.md) conține verificările curente.
+
+## Concursuri
+
+Butonul **Concursuri** este disponibil și înainte de Login. Lista și detaliile citesc backendul fără token. După login cu organizer, **Creează concurs** deschide formularul cu cele opt câmpuri aprobate; valoarea Boolean trebuie aleasă explicit. POST folosește access tokenul, apoi lista este reîncărcată. Pagina de profil și Logout rămân pe ecranul principal.
+
+Datele se introduc ca `AAAA-LL-ZZ HH:mm` în ora locală a browserului, se trimit în UTC și se afișează local. Sunt permise datele trecute și perioadele suprapuse; se compară numai începutul și sfârșitul fiecărui interval. [Ghidul M2](../docs/contests-m2.md) explică schema și demonstrația pas cu pas.
+
+Pentru testele reale ale concursurilor, rulează secvențial din rădăcina repository-ului:
+
+```sh
+STACK_NAME=snapquest-setup-check python3 -B tests/contests_e2e.py
+STACK_NAME=snapquest-setup-check python3 -B tests/contests_browser_e2e.py
+```
+
+Aceste teste repornesc Contest și elimină doar datele proprii. Nu le rula în timpul unei demonstrații. Nu există dependențe Flutter noi în această etapă.

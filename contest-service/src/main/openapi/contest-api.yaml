@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
   title: SnapQuest Contest Service
-  version: 0.1.0
+  version: 0.2.0
   description: >-
-    Initializarea idempotenta si consultarea profilului utilizatorului autentificat.
+    Profiluri autentificate si creare/citire de concursuri conform contractului aprobat.
     URL-urile OIDC keycloak.invalid sunt inlocuite cu emitentul public configurat
     numai in documentul servit catre Swagger UI.
 servers:
@@ -11,9 +11,113 @@ servers:
 tags:
   - name: Users
     description: Profilul propriu, identificat exclusiv prin sub din JWT validat.
+  - name: Contests
+    description: Creare de catre organizator si citire publica a metadatelor.
 security:
   - keycloak: []
 paths:
+  /api/v1/contests:
+    post:
+      tags: [Contests]
+      operationId: createContest
+      summary: Creeaza un concurs pentru organizatorul autentificat
+      description: >-
+        Necesita JWT valid cu rol organizer si profil local deja initializat.
+        Organizatorul este rezolvat exclusiv din sub; clientul nu trimite id sau organizerId.
+        Perioadele de inscriere si jurizare se pot suprapune, inclusiv in trecut.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContestCreateRequest'
+      responses:
+        '201':
+          description: Concurs salvat si vizibil imediat
+          headers:
+            Location:
+              description: Adresa resursei create
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContestResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Profil lipsa; initializeaza-l prin PUT /api/v1/users/me
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemResponse'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags: [Contests]
+      operationId: listContests
+      summary: Listeaza toate concursurile persistate
+      description: >-
+        Citire publica, fara filtre sau paginare. Returneaza [] pentru lista goala.
+        Un Bearer token invalid trimis explicit este respins cu 401.
+      security: []
+      responses:
+        '200':
+          description: Concursurile existente, indiferent de perioade
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ContestResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/contests/{contestId}:
+    get:
+      tags: [Contests]
+      operationId: getContest
+      summary: Consulta public un concurs
+      description: Un Bearer token invalid trimis explicit este respins cu 401.
+      security: []
+      parameters:
+        - name: contestId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Concurs existent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContestResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Concurs inexistent
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemResponse'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/users/me:
     put:
       tags: [Users]
@@ -80,6 +184,85 @@ components:
             profile: Metadate de profil
             email: Adresa email, daca este disponibila
   schemas:
+    ContestCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [title, description, registrationStartsAt, registrationEndsAt, judgingStartsAt, judgingEndsAt, publicVoteLimit, allowParticipantVoting]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Text obligatoriu, cu cel putin un caracter care nu este spatiu.
+          x-field-extra-annotation: '@jakarta.validation.constraints.NotBlank'
+        description:
+          type: string
+          minLength: 1
+          maxLength: 5000
+          description: Tema si regulament descriptiv; nu poate contine exclusiv spatii.
+          x-field-extra-annotation: '@jakarta.validation.constraints.NotBlank'
+        registrationStartsAt:
+          type: string
+          format: date-time
+        registrationEndsAt:
+          type: string
+          format: date-time
+          description: Strict dupa registrationStartsAt; fara relatie obligatorie cu jurizarea.
+        judgingStartsAt:
+          type: string
+          format: date-time
+        judgingEndsAt:
+          type: string
+          format: date-time
+          description: Strict dupa judgingStartsAt; fara relatie obligatorie cu inscrierile.
+        publicVoteLimit:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Limita configurata; votarea nu este implementata in aceasta etapa.
+        allowParticipantVoting:
+          type: boolean
+          description: Valoare explicita; nu are default.
+    ContestResponse:
+      type: object
+      additionalProperties: false
+      required: [id, organizerId, title, description, registrationStartsAt, registrationEndsAt, judgingStartsAt, judgingEndsAt, publicVoteLimit, allowParticipantVoting]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        organizerId:
+          type: string
+          format: uuid
+          readOnly: true
+          description: ID al profilului local rezolvat din JWT, fara metadate duplicate.
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          minLength: 1
+          maxLength: 5000
+        registrationStartsAt:
+          type: string
+          format: date-time
+        registrationEndsAt:
+          type: string
+          format: date-time
+        judgingStartsAt:
+          type: string
+          format: date-time
+        judgingEndsAt:
+          type: string
+          format: date-time
+        publicVoteLimit:
+          type: integer
+          format: int32
+          minimum: 1
+        allowParticipantVoting:
+          type: boolean
     UserRole:
       type: string
       enum: [participant, organizer, evaluator, administrator]
@@ -126,6 +309,12 @@ components:
         detail:
           type: string
   responses:
+    BadRequest:
+      description: Date invalide, JSON neconform sau identificator UUID invalid.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemResponse'
     Unauthorized:
       description: JWT absent sau invalid (semnatura, emitent, timp, audienta, subiect).
       content:
