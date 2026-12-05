@@ -2,11 +2,11 @@
 
 Platformă web distribuită pentru organizarea și evaluarea concursurilor fotografice, proiect universitar SCD 2026–2027.
 
-Branch-ul de pregătire este `feature/project-setup`. Baza proiectului respectă Milestone 1; Milestone 2 este pe **11 decembrie 2026**.
+`feature/project-setup` păstrează infrastructura validată la commitul `1286b4f`. Pe `feature/backend-openapi-first`, Contest Service primește infrastructura OpenAPI-first; Evaluation și stack-ul Swarm păstrează configurația existentă. Milestone 2 este pe **11 decembrie 2026**.
 
 ## Ce există în această etapă
 
-- `contest-service`: Java 21 / Spring Boot 4.2.0, pregătit pentru concursuri, înscrieri și profiluri.
+- `contest-service`: Java 21 / Spring Boot 4.2.0, OpenAPI Generator 7.28.0 și springdoc 3.2.1; contract inițial fără operații de business.
 - `evaluation-service`: aceeași bază Spring Boot, cu **două replici în Swarm**.
 - Spring Data JPA/Hibernate și driver PostgreSQL în ambele backenduri; conexiune la baze distincte, fără entități de business încă.
 - Keycloak, o singură instanță PostgreSQL, Redis și MinIO în stack.
@@ -15,9 +15,11 @@ Branch-ul de pregătire este `feature/project-setup`. Baza proiectului respectă
 
 SSO în aplicație, profilul automat, autorizarea API-urilor și funcționalitățile concursurilor urmează în etapa următoare. Starea M2 este în [docs/milestone-2.md](docs/milestone-2.md).
 
+Configurarea generatorului, IntelliJ și Swagger UI sunt explicate în [contest-service/README.md](contest-service/README.md). [Contractul propus pentru concursuri](docs/proposals/contest-api-v1.md) și [variantele pentru schema PostgreSQL și accesul local](docs/proposals/postgresql-schema-and-local-access.md) așteaptă aprobare; nu sunt implementate. Verificările noii etape sunt în [docs/openapi-first-verification.md](docs/openapi-first-verification.md).
+
 ## Cerințe pe macOS
 
-Ai nevoie de Git, JDK 21, Maven sau wrapperul inclus, Docker Desktop pornit și Python 3 pentru scriptul de verificare. SDK-ul Flutter este necesar numai pentru frontend. Pentru compilare și descărcarea imaginilor este necesar acces la internet.
+Ai nevoie de Git, JDK 21, Maven (versiunea verificată: 3.9.16), Docker Desktop pornit și Python 3 pentru scripturile de verificare. Contest Service folosește Maven direct; wrapperul rămâne numai în Evaluation Service. SDK-ul Flutter este necesar numai pentru frontend. Pentru compilare și descărcarea imaginilor este necesar acces la internet.
 
 Din rădăcina repository-ului:
 
@@ -92,14 +94,20 @@ Scriptul folosește `openssl`, scrie în `infrastructure/.secrets/`, aplică per
 
 ## Construirea backendurilor
 
-Pentru verificarea compilării cu wrapperul oficial Maven 3.9.16:
+Pentru generarea contractului și compilarea Contest cu Maven, respectiv compilarea Evaluation cu wrapperul existent:
 
 ```sh
-./contest-service/mvnw -f contest-service/pom.xml --batch-mode --no-transfer-progress verify
+mvn -f contest-service/pom.xml --batch-mode --no-transfer-progress clean verify
 ./evaluation-service/mvnw -f evaluation-service/pom.xml --batch-mode --no-transfer-progress verify
 ```
 
-Aceste comenzi compilează și împachetează aplicațiile. Nu există încă teste unitare de business; verificările reale de pornire se execută după lansarea stack-ului.
+Aceste comenzi compilează și împachetează aplicațiile. Faza `generate-sources` validează contractul Contest și va genera interfețe/DTO-uri când vor exista operații/scheme aprobate. Nu există încă teste unitare de business. Verificarea separată `bash tests/openapi-generator-compatibility.sh` compilează interfața și DTO-ul unei fixture tehnice într-un proiect temporar, fără a le include în aplicație.
+
+Pentru acest branch, după încărcarea `.env`, folosește un tag nou pentru Contest, păstrând imaginea prototipului:
+
+```sh
+export CONTEST_IMAGE=snapquest/contest-service:openapi-first
+```
 
 Construiește imaginile:
 
@@ -156,6 +164,7 @@ Starea așteptată după inițializare: Contest `1/1`, Evaluation **`2/2`**, Pos
 
 ```sh
 bash tests/smoke-health.sh
+bash tests/smoke-contest-openapi.sh
 curl --fail http://localhost:8081/actuator/health
 curl --fail http://localhost:8082/actuator/health
 curl --fail http://localhost:8080/realms/snapquest/.well-known/openid-configuration
@@ -169,6 +178,8 @@ Testul prin portul public verifică serviciul Evaluation ca întreg; dovada celo
 | Componentă | Adresă implicită pe macOS |
 | --- | --- |
 | Contest Service | `http://localhost:8081/actuator/health` |
+| Swagger UI Contest | `http://localhost:8081/swagger-ui.html` |
+| Contract YAML Contest | `http://localhost:8081/openapi/contest-api.yaml` |
 | Evaluation Service | `http://localhost:8082/actuator/health` |
 | Keycloak Admin Console | `http://localhost:8080/admin/` |
 | MinIO API / Console | `http://localhost:9000` / `http://localhost:9001` |

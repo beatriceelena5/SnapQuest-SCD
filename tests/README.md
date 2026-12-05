@@ -11,7 +11,7 @@ set +a
 ## Compilare și configurație
 
 ```sh
-./contest-service/mvnw -f contest-service/pom.xml --batch-mode --no-transfer-progress verify
+mvn -f contest-service/pom.xml --batch-mode --no-transfer-progress clean verify
 ./evaluation-service/mvnw -f evaluation-service/pom.xml --batch-mode --no-transfer-progress verify
 docker stack config --compose-file infrastructure/stack.yml > /dev/null
 bash -n infrastructure/postgres/init-databases.sh
@@ -22,6 +22,8 @@ sh -n infrastructure/minio/start.sh
 bash -n infrastructure/scripts/create-secrets.sh
 bash -n tests/smoke-health.sh
 bash -n tests/database-isolation.sh
+bash -n tests/openapi-generator-compatibility.sh
+bash -n tests/smoke-contest-openapi.sh
 python3 -m json.tool infrastructure/keycloak/snapquest-realm.json > /dev/null
 git diff --check
 ```
@@ -70,3 +72,17 @@ Docker verifică PostgreSQL cu `pg_isready`, Keycloak prin `/health/ready` pe po
 Nu există încă teste de SSO în aplicație, ORM cu entități de business sau concurență a voturilor/SnapPoints. După generarea frontendului, adaugă `flutter analyze`, `flutter test`, `flutter build web --release`, construirea imaginii și verificarea paginii servite de Nginx.
 
 Rezultatele verificărilor executate efectiv sunt în [docs/verification.md](../docs/verification.md).
+
+## OpenAPI-first Contest Service
+
+```sh
+mvn -f contest-service/pom.xml --batch-mode --no-transfer-progress clean generate-sources
+bash tests/openapi-generator-compatibility.sh
+bash tests/smoke-contest-openapi.sh
+```
+
+Primul test de build validează contractul executabil, încă gol. `openapi-generator-compatibility.sh` copiază POM-ul real într-un proiect temporar și folosește fixture-ul tehnic `fixtures/openapi-generator-compatibility.yaml`. Verifică generarea și compilarea unei interfețe și a unui DTO cu proprietăți simple, colecție și dată. Proiectul temporar este eliminat după test. Fixture-ul nu este servit de aplicație și nu intră în imagine/JAR. Opțional, `SNAPQUEST_MAVEN_REPO_LOCAL` selectează un cache Maven separat pentru acest test.
+
+După deploy, `smoke-contest-openapi.sh` verifică identitatea YAML-ului servit cu intrarea generatorului, configurația Swagger UI, accesul HTML și resursele JavaScript. Folosește `CONTEST_BASE_URL` sau `CONTEST_HTTP_PORT`; nu automatizează un browser. Verificările de health existente rămân necesare.
+
+Rezultatele noii etape sunt în [docs/openapi-first-verification.md](../docs/openapi-first-verification.md). Raportul din 3 decembrie rămâne istoricul infrastructurii inițiale.

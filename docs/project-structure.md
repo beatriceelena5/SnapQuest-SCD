@@ -7,11 +7,13 @@ SnapQuest-SCD/
 ├── .gitignore
 ├── README.md
 ├── contest-service/
-│   ├── pom.xml, mvnw, mvnw.cmd, .mvn/wrapper/maven-wrapper.properties
+│   ├── pom.xml
 │   ├── Dockerfile, .dockerignore
+│   ├── README.md
 │   └── src/main/
+│       ├── openapi/contest-api.yaml
 │       ├── java/ro/snapquest/contest/ContestServiceApplication.java
-│       └── resources/application.yml
+│       └── resources/application.properties
 ├── evaluation-service/
 │   ├── pom.xml, mvnw, mvnw.cmd, .mvn/wrapper/maven-wrapper.properties
 │   ├── Dockerfile, .dockerignore
@@ -32,22 +34,31 @@ SnapQuest-SCD/
 ├── docs/
 │   ├── project-structure.md
 │   ├── milestone-2.md
-│   └── verification.md
+│   ├── verification.md
+│   ├── openapi-first-verification.md
+│   └── proposals/
+│       ├── contest-api-v1.md
+│       └── postgresql-schema-and-local-access.md
 └── tests/
     ├── README.md
     ├── smoke-health.sh
-    └── database-isolation.sh
+    ├── database-isolation.sh
+    ├── smoke-contest-openapi.sh
+    ├── openapi-generator-compatibility.sh
+    └── fixtures/openapi-generator-compatibility.yaml
 ```
 
-`frontend/lib/`, `frontend/web/`, manifestul Flutter și testele sale vor apărea după `flutter create`, fără generare manuală. Nu există încă pachete goale pentru controllere, servicii sau repositories: acestea vor fi introduse când au cod real. Testele Java viitoare vor aparține fiecărui microserviciu în `src/test/java`; verificările între componente sunt în `tests/`.
+`frontend/lib/`, `frontend/web/`, manifestul Flutter și testele sale vor apărea după `flutter create`, fără generare manuală. Structura agreată pentru codul manual Contest este `controller`, `service`, `repository`, `entity`, `mapper`, `config`; pachetele apar când conțin implementări necesare. Nu există clase sau pachete goale create pentru a simula această structură. Testele Java viitoare vor aparține fiecărui microserviciu în `src/test/java`; verificările între componente sunt în `tests/`.
 
 ## Backenduri
 
 Fiecare `pom.xml` definește un proiect Maven independent cu Java 21 și Spring Boot 4.2.0. Web MVC oferă serverul HTTP; Actuator oferă endpointurile de health; Spring Data JPA include Hibernate; driverul PostgreSQL permite conexiunea la baza proprie. Nu există dependențe Redis, MinIO sau OAuth2 în backenduri încă.
 
+Contest adaugă Bean Validation, springdoc 3.2.1 și OpenAPI Generator 7.28.0. Contractul unic din `src/main/openapi/contest-api.yaml` este validat în `generate-sources`; viitoarele interfețe/DTO-uri ajung în `target/generated-sources/openapi/src/main/java`, ignorat de Git. Contractul executabil are deocamdată `paths: {}`. Swagger UI citește copia YAML împachetată în resursele statice. [Ghidul Contest](../contest-service/README.md) explică opțiunile și importul în IntelliJ.
+
 Clasa `*ServiceApplication` pornește Spring Boot. Actuator implementează endpointurile de health; nu este necesar un controller scris special pentru acestea.
 
-`application.yml` configurează conexiunea prin `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` și, pentru rulare directă, `DB_PASSWORD`. În Swarm, Secret-ul este montat cu numele `spring.datasource.password`; `spring.config.import=optional:configtree:/run/secrets/` transformă numele fișierului în proprietate Spring. Nu este necesară includerea parolei în variabilele stack-ului sau în imagine.
+`application.properties` în Contest și `application.yml` în Evaluation configurează conexiunea prin `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` și, pentru rulare directă, `DB_PASSWORD`. În Swarm, Secret-ul este montat cu numele `spring.datasource.password`; `spring.config.import=optional:configtree:/run/secrets/` transformă numele fișierului în proprietate Spring. Nu este necesară includerea parolei în variabilele stack-ului sau în imagine.
 
 `ddl-auto: none` împiedică Hibernate să creeze/modifice schema. Nu sunt definite entități sau repositories de business. Conectarea prin Hibernate nu demonstrează încă persistarea unei entități prin ORM; aceasta este o cerință M2 rămasă.
 
@@ -55,7 +66,7 @@ Pool-ul Hikari este limitat la cinci conexiuni per proces, inclusiv per replică
 
 Adresele pentru Keycloak, celălalt microserviciu, MinIO sau Redis din stack sunt pregătite pentru integrare, dar nu sunt consumate de clienți Java încă. Nu se pretinde conectivitate funcțională cu aceste componente pe baza simplului fapt că există o variabilă de mediu.
 
-Dockerfile-urile compilează JAR-ul într-o etapă Maven și îl rulează într-o etapă Java 21 JRE. `curl` este folosit doar pentru health-check. Utilizatorul procesului Java are UID/GID 10001, fără privilegii root. Wrapperul este generat cu pluginul oficial Maven Wrapper 3.3.4 și fixează Maven 3.9.16.
+Dockerfile-urile compilează JAR-ul într-o etapă Maven și îl rulează într-o etapă Java 21 JRE. `curl` este folosit doar pentru health-check. Utilizatorul procesului Java are UID/GID 10001, fără privilegii root. Contest folosește Maven direct și nu mai are Wrapper. Evaluation păstrează wrapperul existent, generat cu Maven Wrapper 3.3.4 pentru Maven 3.9.16.
 
 ## PostgreSQL și izolarea bazelor
 

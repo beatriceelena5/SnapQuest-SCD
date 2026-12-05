@@ -1,0 +1,8 @@
+openapi: 3.0.3
+info:
+  title: SnapQuest Contest Service
+  version: 0.0.1
+  description: >-
+    Contract tehnic initial pentru configurarea OpenAPI-first.
+    Operatiile si schemele concursurilor vor fi adaugate dupa aprobare.
+paths: {}

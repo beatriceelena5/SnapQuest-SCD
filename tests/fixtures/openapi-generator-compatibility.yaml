@@ -1,0 +1,40 @@
+# Build-only fixture. It is not served or packaged by contest-service.
+openapi: 3.0.3
+info:
+  title: OpenAPI Generator compatibility check
+  version: 1.0.0
+paths:
+  /_generator-compatibility:
+    post:
+      tags: [GeneratorCompatibility]
+      operationId: checkGeneratorCompatibility
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GeneratorCompatibilityPayload'
+      responses:
+        '200':
+          description: Technical compile-time check only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeneratorCompatibilityPayload'
+components:
+  schemas:
+    GeneratorCompatibilityPayload:
+      type: object
+      additionalProperties: false
+      required: [value]
+      properties:
+        value:
+          type: string
+          minLength: 1
+        values:
+          type: array
+          items:
+            type: string
+        timestamp:
+          type: string
+          format: date-time
