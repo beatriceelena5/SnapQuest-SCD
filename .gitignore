@@ -45,6 +45,8 @@ secrets/
 # Logs and local verification output
 *.log
 tests/results/
+__pycache__/
+*.pyc
 
 # Keep Markdown documentation tracked; only the supplied M1 PDF stays local
 /docs/M1_341C4_Salavastru_Beatrice-Elena.pdf

@@ -10,10 +10,24 @@ SnapQuest-SCD/
 │   ├── pom.xml
 │   ├── Dockerfile, .dockerignore
 │   ├── README.md
-│   └── src/main/
-│       ├── openapi/contest-api.yaml
-│       ├── java/ro/snapquest/contest/ContestServiceApplication.java
-│       └── resources/application.properties
+│   └── src/
+│       ├── main/
+│       │   ├── openapi/contest-api.yaml
+│       │   ├── java/ro/snapquest/contest/
+│       │   │   ├── ContestServiceApplication.java
+│       │   │   ├── controller/ (UserProfileController, ApiExceptionHandler)
+│       │   │   ├── service/ (UserProfileService, ProfileNotFoundException)
+│       │   │   ├── repository/UserProfileRepository.java
+│       │   │   ├── entity/UserProfile.java
+│       │   │   ├── mapper/UserProfileMapper.java
+│       │   │   └── config/ (SecurityConfiguration, KeycloakRoleConverter,
+│       │   │               ProblemResponses, OpenApiResourceConfiguration)
+│       │   └── resources/
+│       │       ├── application.properties
+│       │       └── db/schema.sql
+│       └── test/java/ro/snapquest/contest/
+│           ├── config/ProfileSecurityTest.java
+│           └── service/UserProfileServiceTest.java
 ├── evaluation-service/
 │   ├── pom.xml, mvnw, mvnw.cmd, .mvn/wrapper/maven-wrapper.properties
 │   ├── Dockerfile, .dockerignore
@@ -26,7 +40,7 @@ SnapQuest-SCD/
 ├── infrastructure/
 │   ├── .env.example
 │   ├── stack.yml
-│   ├── scripts/create-secrets.sh
+│   ├── scripts/ (create-secrets.sh, keycloak_admin.py, create-demo-user.py)
 │   ├── postgres/init-databases.sh
 │   ├── keycloak/start.sh, healthcheck.sh, snapquest-realm.json
 │   ├── minio/Dockerfile, .dockerignore, start.sh
@@ -36,6 +50,8 @@ SnapQuest-SCD/
 │   ├── milestone-2.md
 │   ├── verification.md
 │   ├── openapi-first-verification.md
+│   ├── keycloak-profiles.md
+│   ├── keycloak-profiles-verification.md
 │   └── proposals/
 │       ├── contest-api-v1.md
 │       └── postgresql-schema-and-local-access.md
@@ -45,26 +61,28 @@ SnapQuest-SCD/
     ├── database-isolation.sh
     ├── smoke-contest-openapi.sh
     ├── openapi-generator-compatibility.sh
+    ├── keycloak_profile_e2e.py
+    ├── SwaggerUiBrowserCheck.java
     └── fixtures/openapi-generator-compatibility.yaml
 ```
 
-`frontend/lib/`, `frontend/web/`, manifestul Flutter și testele sale vor apărea după `flutter create`, fără generare manuală. Structura agreată pentru codul manual Contest este `controller`, `service`, `repository`, `entity`, `mapper`, `config`; pachetele apar când conțin implementări necesare. Nu există clase sau pachete goale create pentru a simula această structură. Testele Java viitoare vor aparține fiecărui microserviciu în `src/test/java`; verificările între componente sunt în `tests/`.
+`frontend/lib/`, `frontend/web/`, manifestul Flutter și testele sale vor apărea după `flutter create`, fără generare manuală. Cele șase pachete Contest conțin implementările profilurilor; nu există clase sau pachete goale create pentru a simula structura. Testele Java sunt în `contest-service/src/test/java`; verificările între componente sunt în `tests/`. Sursele generate sunt sub `contest-service/target/generated-sources`, ignorat de Git, și nu apar printre sursele manuale.
 
 ## Backenduri
 
-Fiecare `pom.xml` definește un proiect Maven independent cu Java 21 și Spring Boot 4.2.0. Web MVC oferă serverul HTTP; Actuator oferă endpointurile de health; Spring Data JPA include Hibernate; driverul PostgreSQL permite conexiunea la baza proprie. Nu există dependențe Redis, MinIO sau OAuth2 în backenduri încă.
+Fiecare `pom.xml` definește un proiect Maven independent cu Java 21 și Spring Boot 4.2.0. Web MVC oferă serverul HTTP; Actuator oferă endpointurile de health; Spring Data JPA include Hibernate; driverul PostgreSQL permite conexiunea la baza proprie. Contest include acum OAuth2 Resource Server. Nu există clienți Redis sau MinIO implementați în backenduri.
 
-Contest adaugă Bean Validation, springdoc 3.2.1 și OpenAPI Generator 7.28.0. Contractul unic din `src/main/openapi/contest-api.yaml` este validat în `generate-sources`; viitoarele interfețe/DTO-uri ajung în `target/generated-sources/openapi/src/main/java`, ignorat de Git. Contractul executabil are deocamdată `paths: {}`. Swagger UI citește copia YAML împachetată în resursele statice. [Ghidul Contest](../contest-service/README.md) explică opțiunile și importul în IntelliJ.
+Contest adaugă Bean Validation, springdoc 3.2.1 și OpenAPI Generator 7.28.0. Contractul unic din `src/main/openapi/contest-api.yaml` este validat în `generate-sources`; interfața `UsersApi` și DTO-urile ajung în `target/generated-sources/openapi/src/main/java`. Contractul definește PUT/GET `/api/v1/users/me`. Swagger UI citește copia YAML împachetată în resursele statice, cu substituția URL-urilor OIDC pentru mediul curent. [Ghidul Contest](../contest-service/README.md) explică opțiunile și importul în IntelliJ.
 
 Clasa `*ServiceApplication` pornește Spring Boot. Actuator implementează endpointurile de health; nu este necesar un controller scris special pentru acestea.
 
 `application.properties` în Contest și `application.yml` în Evaluation configurează conexiunea prin `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` și, pentru rulare directă, `DB_PASSWORD`. În Swarm, Secret-ul este montat cu numele `spring.datasource.password`; `spring.config.import=optional:configtree:/run/secrets/` transformă numele fișierului în proprietate Spring. Nu este necesară includerea parolei în variabilele stack-ului sau în imagine.
 
-`ddl-auto: none` împiedică Hibernate să creeze/modifice schema. Nu sunt definite entități sau repositories de business. Conectarea prin Hibernate nu demonstrează încă persistarea unei entități prin ORM; aceasta este o cerință M2 rămasă.
+Contest aplică `db/schema.sql` idempotent la pornire și folosește `ddl-auto=validate`. Entitatea `UserProfile` și repository-ul Spring Data demonstrează scriere/citire reală prin ORM, inclusiv concurență și persistență după repornire. Evaluation păstrează `ddl-auto: none`; nu este modificat în această etapă.
 
 Pool-ul Hikari este limitat la cinci conexiuni per proces, inclusiv per replică Evaluation. `open-in-view: false` evită păstrarea contextului JPA pe durata serializării HTTP. Doar `health` este expus din Actuator. Readiness include baza de date; liveness nu depinde de ea.
 
-Adresele pentru Keycloak, celălalt microserviciu, MinIO sau Redis din stack sunt pregătite pentru integrare, dar nu sunt consumate de clienți Java încă. Nu se pretinde conectivitate funcțională cu aceste componente pe baza simplului fapt că există o variabilă de mediu.
+Contest consumă configurația Keycloak pentru validarea JWT și descărcarea cheilor JWK prin DNS Docker. Adresele celuilalt microserviciu, MinIO și Redis rămân pregătite pentru integrarea ulterioară; simpla lor prezență nu reprezintă funcționalitate implementată.
 
 Dockerfile-urile compilează JAR-ul într-o etapă Maven și îl rulează într-o etapă Java 21 JRE. `curl` este folosit doar pentru health-check. Utilizatorul procesului Java are UID/GID 10001, fără privilegii root. Contest folosește Maven direct și nu mai are Wrapper. Evaluation păstrează wrapperul existent, generat cu Maven Wrapper 3.3.4 pentru Maven 3.9.16.
 
@@ -83,7 +101,7 @@ Separarea bazelor înseamnă că nu vor exista chei străine între tabelele cel
 | Rețea | Membri | Scop |
 | --- | --- | --- |
 | `api` | Contest, Evaluation | REST între microservicii, când va fi implementat |
-| `identity` | Contest, Evaluation, Keycloak | Integrarea OIDC viitoare |
+| `identity` | Contest, Evaluation, Keycloak | Cheile JWK pentru Contest; integrarea Evaluation ulterioară |
 | `contest_data` | Contest, PostgreSQL | Acces la baza Contest |
 | `evaluation_data` | Evaluation, PostgreSQL | Acces la baza Evaluation |
 | `identity_data` | Keycloak, PostgreSQL | Persistența Keycloak |
@@ -95,15 +113,15 @@ Rețelele de date, cache și stocare au `internal: true`. PostgreSQL și Redis n
 
 Numele serviciilor (`postgres`, `keycloak`, `redis`, `minio`, `contest-service`, `evaluation-service`) sunt numele DNS Docker. Adresele sunt transmise aplicațiilor prin variabile de mediu. Porturile interne nu trebuie confundate cu cele publicate pe macOS.
 
-Frontendul rulează în browserul utilizatorului. Acesta necesită URL-uri publice, nu DNS Docker. Emitentul OIDC va rămâne URL-ul public Keycloak; un endpoint intern pentru cheile JWT poate fi configurat separat la integrarea resource server-elor, fără eliminarea validării emitentului.
+Frontendul rulează în browserul utilizatorului. Acesta necesită URL-uri publice, nu DNS Docker. Emitentul OIDC validat de Contest este URL-ul public Keycloak, iar cheile JWT se descarcă prin URL-ul intern configurat separat. Validarea emitentului rămâne activă.
 
 ## Keycloak, Redis și MinIO
 
-Realm-ul `snapquest` conține rolurile din M1: `participant`, `organizer`, `evaluator`, `administrator`. Acestea sunt denumiri tehnice ale rolurilor documentate. Nu sunt create conturi de test, atribuiri automate de roluri sau reguli de permisiuni pentru concursuri.
+Realm-ul `snapquest` conține rolurile din M1: `participant`, `organizer`, `evaluator`, `administrator`. Acestea sunt denumiri tehnice ale rolurilor documentate. Conturile demonstrative se creează explicit cu `create-demo-user.py`, fără credențiale versionate. Nu se introduc reguli de permisiuni pentru concursuri sau atribuiri automate de roluri utilizatorilor aplicației.
 
-Clientul `snapquest-web` este public, cu Authorization Code și PKCE S256. Nu conține client secret. Implicit Flow și Direct Access Grants sunt dezactivate. Redirect-urile sunt configurate din URL-urile frontendului prin substituția de mediu oferită de importul Keycloak. Startul `start-dev --import-realm` este destinat laboratorului local. Health-check-ul folosește portul intern de management 9000 și Bash, deoarece imaginea Keycloak nu include curl.
+Clienții `snapquest-web` și `snapquest-swagger` sunt publici, cu Authorization Code și PKCE S256. Nu conțin client secret. Implicit Flow și Direct Access Grants sunt dezactivate. Ambii primesc audiența `contest-service` în tokenul de acces. Redirect-urile folosesc URL-urile publice ale frontendului, respectiv Swagger. Startul `start-dev --import-realm` este destinat laboratorului local. Health-check-ul folosește portul intern de management 9000 și Bash, deoarece imaginea Keycloak nu include curl.
 
-Scriptul Keycloak citește doar parolele bazei sale și ale administratorului bootstrap. Baza Keycloak păstrează realm-ul și utilizatorii. Modificările fișierului de import nu suprascriu automat un realm deja existent.
+Scriptul de pornire Keycloak citește doar parolele bazei sale și ale administratorului bootstrap. Baza Keycloak păstrează realm-ul și utilizatorii. Modificările fișierului de import nu suprascriu automat un realm deja existent; `keycloak_admin.py` reconciliază clienții în acel realm, păstrând politica de înregistrare publică. [Ghidul profilurilor](keycloak-profiles.md) explică pașii.
 
 Redis pornește cu parolă din Secret și AOF pe un volum persistent. Niciun backend nu primește încă parola Redis, deoarece nu există client Redis implementat. Scriptul de pornire reutilizează entrypoint-ul oficial pentru executarea serverului fără root.
 

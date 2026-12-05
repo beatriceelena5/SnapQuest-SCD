@@ -1,5 +1,7 @@
 # Verificări OpenAPI-first – 5 decembrie 2026
 
+Raport istoric al fundației tehnice, anterior implementării profilurilor. Starea actuală și testele funcționale sunt în [keycloak-profiles-verification.md](keycloak-profiles-verification.md). Afirmațiile despre contract gol, lipsa testelor Java și oprirea stack-ului descriu numai etapa respectivă.
+
 ## Branch și limitele schimbării
 
 `feature/backend-openapi-first` a fost creat din `feature/project-setup`, commit `1286b4f`. Nu există commit nou; modificările sunt locale. `main`, remote-ul, directorul `infrastructure/` și sursele Evaluation Service nu au fost modificate.

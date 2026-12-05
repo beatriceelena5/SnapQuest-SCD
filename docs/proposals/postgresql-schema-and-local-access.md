@@ -1,6 +1,8 @@
 # Opțiuni pentru schema PostgreSQL și rularea din IntelliJ
 
-**Stare: opțiuni pentru aprobare. Nicio variantă nouă nu a fost activată.** Configurația existentă rămâne cu o singură instanță PostgreSQL în Swarm, trei baze logice, roluri separate, `ddl-auto=none` și fără port PostgreSQL publicat.
+**Actualizare pentru profiluri: inițializarea SQL Spring Boot a fost aprobată și implementată în Contest.** `db/schema.sql`, `spring.sql.init.mode=always` și `ddl-auto=validate` creează/verifică tabela `user_profiles` fără pierderea datelor. Detalii în [ghidul profilurilor](../keycloak-profiles.md). Se păstrează o singură instanță PostgreSQL, trei baze logice și roluri separate. Evaluation rămâne cu `ddl-auto=none`.
+
+**Accesul PostgreSQL direct din IntelliJ rămâne neales.** Stack-ul nu publică portul PostgreSQL. Tabelul de mai jos păstrează variantele analizate; nu reprezintă activarea celorlalte strategii.
 
 ## Gestionarea schemei
 
@@ -12,7 +14,7 @@
 
 `ddl-auto=validate` doar verifică schema; nu creează tabele. Scripturile curente `docker-entrypoint-initdb.d` ale PostgreSQL rulează numai pentru un volum inițial gol și nu actualizează automat o bază existentă.
 
-Nu a fost ales un profil nou, nu a fost schimbat `ddl-auto` și nu există încă DDL de business. Schema entităților trebuie să urmeze câmpurile și relațiile aprobate.
+Pentru profiluri este activată varianta SQL-init, fără un profil Spring separat. Alte tabele sau modificări de schemă vor urma contractele și regulile aprobate. Nu sunt introduse biblioteci de migrare.
 
 ## Conexiunea locală din IntelliJ
 
@@ -27,6 +29,6 @@ La inspectarea mediului, portul host 5432 era deja ocupat de un container Postgr
 
 În varianta IntelliJ direct trebuie configurate `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` și parola locală dintr-un fișier configtree sau din configurația privată de rulare. În Git nu se păstrează parole sau configurații IDE cu credențiale. Nu se pornește încă o instanță PostgreSQL.
 
-Testarea în stack din etapa curentă nu alege în locul tău modul viitor de lucru în IntelliJ și nu modifică politica SQL. Alegerea poate fi făcută după examinarea acestor variante.
+Testarea în stack nu alege modul viitor de conectare directă din IntelliJ. Alegerea accesului local poate fi făcută după examinarea acestor variante; strategia SQL pentru `user_profiles` este deja aprobată.
 
 Referințe: [inițializarea bazelor în Spring Boot](https://docs.spring.io/spring-boot/how-to/data-initialization.html), [routing mesh și publicarea porturilor Swarm](https://docs.docker.com/engine/swarm/ingress/).

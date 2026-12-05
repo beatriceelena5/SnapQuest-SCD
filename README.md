@@ -2,20 +2,21 @@
 
 Platformă web distribuită pentru organizarea și evaluarea concursurilor fotografice, proiect universitar SCD 2026–2027.
 
-`feature/project-setup` păstrează infrastructura validată la commitul `1286b4f`. Pe `feature/backend-openapi-first`, Contest Service primește infrastructura OpenAPI-first; Evaluation și stack-ul Swarm păstrează configurația existentă. Milestone 2 este pe **11 decembrie 2026**.
+`feature/project-setup` păstrează infrastructura validată la commitul `1286b4f`. Dezvoltarea continuă exclusiv pe `feature/backend-openapi-first`, unde Contest Service implementează autentificarea JWT și profilurile automate OpenAPI-first. Milestone 2 este pe **11 decembrie 2026**.
 
 ## Ce există în această etapă
 
-- `contest-service`: Java 21 / Spring Boot 4.2.0, OpenAPI Generator 7.28.0 și springdoc 3.2.1; contract inițial fără operații de business.
+- `contest-service`: Java 21 / Spring Boot 4.2.0, OpenAPI Generator 7.28.0 și springdoc 3.2.1; `PUT /api/v1/users/me` inițializează idempotent profilul, `GET` îl citește.
 - `evaluation-service`: aceeași bază Spring Boot, cu **două replici în Swarm**.
-- Spring Data JPA/Hibernate și driver PostgreSQL în ambele backenduri; conexiune la baze distincte, fără entități de business încă.
+- Profiluri persistate prin Spring Data JPA/Hibernate, fără duplicate la cereri concurente; backendurile folosesc baze și roluri PostgreSQL distincte.
+- Spring Security OAuth2 Resource Server validează JWT-urile Keycloak, inclusiv audiența; accesul necesită un rol SnapQuest. Swagger oferă login Authorization Code + PKCE.
 - Keycloak, o singură instanță PostgreSQL, Redis și MinIO în stack.
 - Configurația containerului frontend, cu Nginx inclus. Proiectul Flutter va fi generat cu SDK-ul oficial după instalare; frontendul are inițial **zero replici**.
 - Health-check-uri și instrucțiuni reproductibile pentru Docker Swarm local.
 
-SSO în aplicație, profilul automat, autorizarea API-urilor și funcționalitățile concursurilor urmează în etapa următoare. Starea M2 este în [docs/milestone-2.md](docs/milestone-2.md).
+Fluxul Keycloak → JWT → Contest → PostgreSQL este funcțional în Swarm. Flutter și funcționalitățile concursurilor rămân pentru etapele următoare. Starea M2 este în [docs/milestone-2.md](docs/milestone-2.md).
 
-Configurarea generatorului, IntelliJ și Swagger UI sunt explicate în [contest-service/README.md](contest-service/README.md). [Contractul propus pentru concursuri](docs/proposals/contest-api-v1.md) și [variantele pentru schema PostgreSQL și accesul local](docs/proposals/postgresql-schema-and-local-access.md) așteaptă aprobare; nu sunt implementate. Verificările noii etape sunt în [docs/openapi-first-verification.md](docs/openapi-first-verification.md).
+**[Ghidul funcțional Keycloak, Swagger și demonstrația M2](docs/keycloak-profiles.md)** explică implementarea și pașii de prezentare. [Raportul testelor efective](docs/keycloak-profiles-verification.md) include testele Java, Keycloak/PostgreSQL reale și browserul. Configurarea generatorului și IntelliJ este în [contest-service/README.md](contest-service/README.md). [Contractul propus pentru concursuri](docs/proposals/contest-api-v1.md) rămâne neimplementat, în așteptarea aprobării. Strategia SQL pentru profil este aprobată; [accesul local PostgreSQL din IntelliJ](docs/proposals/postgresql-schema-and-local-access.md) rămâne o alegere separată.
 
 ## Cerințe pe macOS
 
@@ -33,7 +34,7 @@ python3 --version
 openssl version
 ```
 
-Branch-ul trebuie să fie `feature/project-setup`. Comenzile de mai jos nu schimbă branch-ul, remote-ul sau configurația Git. Dacă ai mai multe JDK-uri, poți selecta Java 21 doar în terminalul curent:
+Branch-ul de lucru trebuie să fie `feature/backend-openapi-first`. Comenzile de mai jos nu schimbă branch-ul, remote-ul sau configurația Git. Dacă ai mai multe JDK-uri, poți selecta Java 21 doar în terminalul curent:
 
 ```sh
 export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
@@ -101,12 +102,12 @@ mvn -f contest-service/pom.xml --batch-mode --no-transfer-progress clean verify
 ./evaluation-service/mvnw -f evaluation-service/pom.xml --batch-mode --no-transfer-progress verify
 ```
 
-Aceste comenzi compilează și împachetează aplicațiile. Faza `generate-sources` validează contractul Contest și va genera interfețe/DTO-uri când vor exista operații/scheme aprobate. Nu există încă teste unitare de business. Verificarea separată `bash tests/openapi-generator-compatibility.sh` compilează interfața și DTO-ul unei fixture tehnice într-un proiect temporar, fără a le include în aplicație.
+Faza `generate-sources` validează contractul Contest și generează interfețele/DTO-urile în `target/generated-sources`. `verify` execută testele Java pentru profiluri și securitate, apoi împachetează aplicația. Verificarea separată `bash tests/openapi-generator-compatibility.sh` compilează interfața și DTO-ul unei fixture tehnice într-un proiect temporar, fără a le include în aplicație.
 
 Pentru acest branch, după încărcarea `.env`, folosește un tag nou pentru Contest, păstrând imaginea prototipului:
 
 ```sh
-export CONTEST_IMAGE=snapquest/contest-service:openapi-first
+export CONTEST_IMAGE=snapquest/contest-service:keycloak-profiles
 ```
 
 Construiește imaginile:
@@ -140,8 +141,8 @@ Dacă Docker raportează mai multe interfețe, alege adresa nodului Docker indic
 La **prima** configurare a acestui prefix de secrete, înregistrează fișierele generate:
 
 ```sh
-for secret_file in infrastructure/.secrets/*; do
-  docker secret create "${SECRET_PREFIX}_$(basename "$secret_file")" "$secret_file"
+for secret_name in postgres_admin_password contest_db_password evaluation_db_password keycloak_db_password keycloak_admin_password redis_password minio_root_user minio_root_password; do
+  docker secret create "${SECRET_PREFIX}_${secret_name}" "infrastructure/.secrets/${secret_name}"
 done
 ```
 
@@ -159,6 +160,15 @@ docker stack ps "$STACK_NAME" --no-trunc
 `--resolve-image never` permite utilizarea imaginilor backend și MinIO construite local pe acest **singur nod**. Workerul poate descărca celelalte imagini ale infrastructurii dacă lipsesc. Pentru un cluster cu mai multe noduri va fi necesar un registry accesibil tuturor nodurilor; nu adăugăm un registry în acest proiect.
 
 Starea așteptată după inițializare: Contest `1/1`, Evaluation **`2/2`**, PostgreSQL/Keycloak/Redis/MinIO `1/1`, frontend `0/0`. Swarm pornește serviciile independent; backendurile sau Keycloak se pot reporni până când PostgreSQL termină inițializarea. Urmărește progresul cu comenzile de mai sus.
+
+După pornirea Keycloak, aplică și configurația clienților în realm-ul persistent și creează explicit un utilizator demonstrativ:
+
+```sh
+python3 -B infrastructure/scripts/keycloak_admin.py
+python3 -B infrastructure/scripts/create-demo-user.py --role participant
+```
+
+Credențialele sunt scrise numai într-un fișier privat ignorat de Git. Autentificarea în Swagger și verificarea GET/PUT sunt descrise în [ghidul M2](docs/keycloak-profiles.md#demonstrație-prin-swagger-ui). Politica de înregistrare publică nu este modificată.
 
 ## Verificarea serviciilor
 
@@ -214,7 +224,7 @@ Există o singură instanță PostgreSQL, fără port public, cu baze și roluri
 | Evaluation | `snapquest_evaluation` | `snapquest_evaluation` |
 | Keycloak | `snapquest_keycloak` | `snapquest_keycloak` |
 
-Fiecare rol are acces doar la baza proprie și nu este superuser. Nu există legături SQL sau chei străine între bazele microserviciilor; relațiile conceptuale din M1 vor fi tratate la implementarea API-urilor. Inițializarea nu creează tabele sau date de business.
+Fiecare rol are acces doar la baza proprie și nu este superuser. Nu există legături SQL sau chei străine între bazele microserviciilor; relațiile conceptuale din M1 vor fi tratate la implementarea API-urilor. Contest aplică acum scriptul idempotent `db/schema.sql` pentru `user_profiles`, apoi Hibernate validează schema. Inițializarea bazei PostgreSQL și schema aplicației sunt pași separați.
 
 Separarea overlay-urilor, scopul fiecărui fișier și citirea Secrets sunt explicate în [docs/project-structure.md](docs/project-structure.md). Volumele locale `postgres_data`, `redis_data` și `minio_data` supraviețuiesc opririi stack-ului. Datele Keycloak sunt în PostgreSQL. Volumele locale și un singur nod nu oferă replicare sau toleranță la pierderea nodului.
 
@@ -232,7 +242,7 @@ docker stack rm "$STACK_NAME"
 
 - Dacă un port este ocupat, schimbă portul public în `.env`, URL-urile asociate și exportă din nou variabilele. Portul intern al containerului rămâne același.
 - Dacă un backend nu se conectează la PostgreSQL, verifică numele bazei/utilizatorului, Secret-ul și logurile PostgreSQL. Un volum existent nu reexecută `init-databases.sh`; schimbarea parolei dintr-un fișier nu schimbă parola rolului din bază.
-- Dacă modifici fișierele montate ca Docker Configs, Swarm nu le modifică în loc. În acest setup local poți opri stack-ul, aștepta eliminarea config-urilor și recrea stack-ul, păstrând volumele. Schimbările realm-ului importat nu suprascriu un realm Keycloak deja existent; gestionează-l explicit prin consola Keycloak.
+- Dacă modifici fișierele montate ca Docker Configs, Swarm nu le modifică în loc. În acest setup local poți opri stack-ul, aștepta eliminarea config-urilor și recrea stack-ul, păstrând volumele. Schimbările realm-ului importat nu suprascriu un realm Keycloak deja existent; pentru clienți și audiența API rulează `python3 -B infrastructure/scripts/keycloak_admin.py`.
 - Dacă folosești Java în afara Swarm, baza de date trebuie să fie accesibilă separat: configurează `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` și `DB_PASSWORD` sau un director configtree cu `spring.datasource.password`. Stack-ul nu publică PostgreSQL pe macOS; pornirea directă a JAR-ului nu beneficiază de DNS-ul intern Docker.
 - Keycloak rulează cu `start-dev` și HTTP pentru laborator. Redis este doar pornit și protejat cu parolă; caching-ul și rate-limiting-ul nu sunt implementate. Nu există încă bucket, politici de upload sau cont aplicație MinIO.
 

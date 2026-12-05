@@ -9,9 +9,15 @@ curl_arguments=(--fail --silent --show-error --connect-timeout 3 --max-time 15)
 
 curl "${curl_arguments[@]}" "$base_url/openapi/contest-api.yaml" \
     --output "$check_directory/contract.yaml"
-cmp -s "$repository_root/contest-service/src/main/openapi/contest-api.yaml" \
-    "$check_directory/contract.yaml"
-printf 'PASS served OpenAPI YAML matches the generator input byte for byte\n'
+python3 - "$repository_root/contest-service/src/main/openapi/contest-api.yaml" "$check_directory/contract.yaml" <<'PY'
+import os
+from pathlib import Path
+import sys
+issuer = os.getenv('KEYCLOAK_ISSUER_URI', os.getenv('KEYCLOAK_PUBLIC_URL', 'http://localhost:8080').rstrip('/') + '/realms/snapquest')
+expected = Path(sys.argv[1]).read_text().replace('https://keycloak.invalid/realms/snapquest', issuer)
+assert Path(sys.argv[2]).read_text() == expected
+PY
+printf 'PASS served OpenAPI preserves the contract and configures public OIDC URLs\n'
 
 curl "${curl_arguments[@]}" "$base_url/v3/api-docs/swagger-config" \
     --output "$check_directory/swagger-config.json"

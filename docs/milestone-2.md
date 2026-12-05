@@ -1,16 +1,16 @@
 # Pregătirea Milestone 2 – 11 decembrie 2026
 
-Această etapă realizează structura și pornirea tehnică a proiectului. Nu reprezintă finalizarea milestone-ului.
+Pe `feature/backend-openapi-first` există acum un flux funcțional verificat: autentificare Keycloak prin Swagger UI, JWT validat de Contest, autorizare prin roluri și profil inițializat/citit din PostgreSQL prin JPA. [Ghidul demonstrației](keycloak-profiles.md) și [raportul testelor](keycloak-profiles-verification.md) conțin pașii și dovezile.
 
-Pe `feature/backend-openapi-first`, Contest are și generator Maven, contract YAML inițial gol și Swagger UI. Acestea pregătesc implementarea primului flux; nu reprezintă gestionarea funcțională a concursurilor. [Propunerea contractului](proposals/contest-api-v1.md) așteaptă aprobare.
+Aceasta nu reprezintă finalizarea întregului milestone: frontendul Flutter și integrarea sa SSO nu sunt încă implementate. [Propunerea contractului concursurilor](proposals/contest-api-v1.md) așteaptă aprobare.
 
-| Cerință | Baza pregătită | Ce mai trebuie implementat |
+| Cerință | Implementat și verificat | Rămas pentru etapele următoare |
 | --- | --- | --- |
-| SSO prin Keycloak | Server, bază dedicată, realm și client public cu PKCE | Login/logout Flutter, validarea tokenurilor în backenduri și demonstrarea SSO |
-| Roluri și profil automat | Rolurile globale din M1 declarate în realm | Maparea rolurilor, autorizare și profil creat/actualizat din datele autentificării |
-| PostgreSQL prin ORM | Spring Data JPA/Hibernate, driver, configurație și baze izolate | Entități și repositories, salvare/citire reală și verificări de persistență |
-| Integrare prin Docker Swarm | Stack, rețele overlay, Secrets, volume, Evaluation cu două replici | Validarea fluxului aplicației între componente, inclusiv frontend |
-| Parte funcțională | Health și pornirea infrastructurii | Un flux autentificat care folosește date persistente; doar health nu este suficient pentru M2 |
+| SSO prin Keycloak | Login real Authorization Code + PKCE în Swagger; JWT verificat de Contest, inclusiv emitent, semnătură, timp și audiență | Login/logout și experiența SSO în Flutter; securitatea Evaluation la etapa sa |
+| Roluri și profil automat | Cele patru roluri realm; PUT inițializează idempotent, GET citește; rolurile sunt numai din tokenul curent | Flutter va apela PUT automat după login; permisiunile operațiilor de concurs se vor confirma separat |
+| PostgreSQL prin ORM | Entitate, repository, tranzacții, schemă SQL idempotentă, unicitate subiect; concurență și persistență testate | Alte entități numai după aprobarea contractelor |
+| Integrare prin Docker Swarm | Keycloak → Contest → PostgreSQL funcțional, DNS intern JWK, Secrets, overlay, volume; Evaluation rămâne cu două replici | Integrarea frontendului și a funcționalităților viitoare |
+| Parte funcțională | Profilul propriu, cu crearea și reutilizarea datelor reale; teste automate Java, E2E și în browser | Fluxul de concursuri, după aprobarea contractului |
 
 ## Limita acestei implementări
 
@@ -18,12 +18,11 @@ Nu sunt implementate voturi, jurizare, clasamente, atribuirea SnapPoints, cachin
 
 SDK-ul Flutter lipsește din PATH în mediul de pregătire. Sunt oferite instrucțiunile de instalare; nu se fabrică manual proiectul generat. Frontendul este definit cu zero replici până la generare, compilare și construirea imaginii sale.
 
-## Pașii următori propuși
+## Pașii următori, după aprobare
 
 1. Instalarea și verificarea SDK-ului Flutter, apoi generarea proiectului web cu `flutter create`.
-2. Stabilirea și implementarea fluxului OIDC Flutter → Keycloak → backend, cu validarea emitentului și a rolurilor.
-3. Implementarea profilului local în Contest pe baza identificatorului Keycloak, persistat prin JPA, cu verificări pentru acces repetat și concurent.
-4. Alegerea unui flux restrâns din funcționalitățile M1 pentru demonstrația M2, fără extinderea regulilor.
-5. Testarea fluxului în stack și pregătirea datelor demonstrative fără credențiale versionate.
+2. Integrarea OIDC Flutter → Keycloak → Contest și apelarea PUT după autentificare.
+3. Confirmarea și implementarea contractului pentru gestionarea concursurilor conform M1.
+4. Extinderea testelor de integrare pentru frontend și pregătirea prezentării pe scenariul final ales.
 
-Acești pași necesită o sarcină de implementare ulterioară; nu sunt executați în branch-ul de structură inițială.
+Aceste funcționalități nu sunt implementate acum. Dezvoltarea lor va continua pe același branch, în commituri logice numai după aprobare.

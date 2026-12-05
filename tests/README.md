@@ -1,4 +1,4 @@
-# Verificări pentru structura inițială
+# Verificări SnapQuest
 
 Comenzile se execută din rădăcina repository-ului. Exportă mai întâi configurația locală:
 
@@ -28,7 +28,7 @@ python3 -m json.tool infrastructure/keycloak/snapquest-realm.json > /dev/null
 git diff --check
 ```
 
-`mvn verify` compilează și împachetează aplicațiile, dar nu trebuie raportat ca test de business: nu există încă astfel de teste Java. `docker stack config` validează formatul Swarm și interpolarea; nu dovedește că imaginile pot fi descărcate sau că serviciile pornesc.
+`mvn verify` pentru Contest generează API-ul, compilează, execută 15 teste Java pentru service și securitate și împachetează aplicația. Evaluation păstrează verificările sale inițiale. `docker stack config` validează formatul Swarm și interpolarea; nu dovedește că imaginile pot fi descărcate sau că serviciile pornesc.
 
 ## Health după deploy
 
@@ -69,7 +69,7 @@ curl --fail "http://localhost:${MINIO_API_PORT}/minio/health/live"
 
 Docker verifică PostgreSQL cu `pg_isready`, Keycloak prin `/health/ready` pe portul intern 9000, Redis prin PING autentificat și MinIO prin endpointul său de health. Inspectează starea health a containerelor pentru confirmare.
 
-Nu există încă teste de SSO în aplicație, ORM cu entități de business sau concurență a voturilor/SnapPoints. După generarea frontendului, adaugă `flutter analyze`, `flutter test`, `flutter build web --release`, construirea imaginii și verificarea paginii servite de Nginx.
+Profilurile și securitatea au acum testele de mai jos. Nu există teste pentru funcționalități neimplementate, precum voturi/SnapPoints. După generarea frontendului vor urma `flutter analyze`, `flutter test`, `flutter build web --release` și verificarea paginii servite de Nginx.
 
 Rezultatele verificărilor executate efectiv sunt în [docs/verification.md](../docs/verification.md).
 
@@ -81,8 +81,46 @@ bash tests/openapi-generator-compatibility.sh
 bash tests/smoke-contest-openapi.sh
 ```
 
-Primul test de build validează contractul executabil, încă gol. `openapi-generator-compatibility.sh` copiază POM-ul real într-un proiect temporar și folosește fixture-ul tehnic `fixtures/openapi-generator-compatibility.yaml`. Verifică generarea și compilarea unei interfețe și a unui DTO cu proprietăți simple, colecție și dată. Proiectul temporar este eliminat după test. Fixture-ul nu este servit de aplicație și nu intră în imagine/JAR. Opțional, `SNAPQUEST_MAVEN_REPO_LOCAL` selectează un cache Maven separat pentru acest test.
+Primul build validează contractul PUT/GET și generează interfața și DTO-urile în `target/generated-sources`. `openapi-generator-compatibility.sh` copiază POM-ul real într-un proiect temporar și folosește fixture-ul tehnic `fixtures/openapi-generator-compatibility.yaml`. Verifică generarea și compilarea unei interfețe și a unui DTO cu proprietăți simple, colecție și dată. Proiectul temporar este eliminat după test. Fixture-ul nu este servit de aplicație și nu intră în imagine/JAR. Opțional, `SNAPQUEST_MAVEN_REPO_LOCAL` selectează un cache Maven separat pentru acest test.
 
-După deploy, `smoke-contest-openapi.sh` verifică identitatea YAML-ului servit cu intrarea generatorului, configurația Swagger UI, accesul HTML și resursele JavaScript. Folosește `CONTEST_BASE_URL` sau `CONTEST_HTTP_PORT`; nu automatizează un browser. Verificările de health existente rămân necesare.
+După deploy, `smoke-contest-openapi.sh` compară YAML-ul servit cu intrarea generatorului după substituția emitentului public; verifică și configurația Swagger UI, HTML și JavaScript. Folosește `CONTEST_BASE_URL` sau `CONTEST_HTTP_PORT`, respectiv `KEYCLOAK_ISSUER_URI` ori `KEYCLOAK_PUBLIC_URL`. Nu automatizează un browser. Verificările de health existente rămân necesare.
 
 Rezultatele noii etape sunt în [docs/openapi-first-verification.md](../docs/openapi-first-verification.md). Raportul din 3 decembrie rămâne istoricul infrastructurii inițiale.
+
+## Profiluri și securitate — teste Java
+
+```sh
+mvn -f contest-service/pom.xml --batch-mode --no-transfer-progress clean verify
+```
+
+`UserProfileServiceTest` are șase teste: creare, reutilizare cu metadate inițiale, GET fără inserare, rollback înainte de recitirea în tranzacție nouă, propagarea altor erori și o cursă forțată cu două fire de execuție. Repository-ul și managerul de tranzacții sunt simulate; acestea sunt teste unitare, nu o dovadă de persistență reală.
+
+`ProfileSecurityTest` are nouă execuții, inclusiv testul parametrizat pentru cele patru roluri. Folosește MockMvc, configurația reală de securitate și tokenuri RSA semnate prin Nimbus/Spring, cu chei temporare generate în memorie. Verifică token absent/malformat, semnătură greșită, expirare, issuer/audience greșite, claim-uri obligatorii lipsă, lipsa rolului, GET 404 și faptul că datele trimise de client nu pot schimba identitatea sau rolurile din JWT. Service-ul este simulat în aceste teste web.
+
+## Integrare reală Keycloak / PostgreSQL / Docker Swarm
+
+Stack-ul trebuie pornit, iar variabilele și fișierele Secrets trebuie să corespundă acelui mediu. Testul folosește `STACK_NAME` exportat; implicit este `snapquest-setup-check`, mediul verificat local. Dacă folosești stack-ul implicit din `.env.example`, exportă `STACK_NAME=snapquest`.
+
+```sh
+python3 -B tests/keycloak_profile_e2e.py
+```
+
+Scriptul are 12 scenarii: autentificare reală Code + PKCE, token absent/malformat/modificat/expirat, audiență greșită, lipsa rolului și toate cele patru roluri, GET înainte de PUT, creare/reutilizare, metadate păstrate și roluri curente, două PUT simultane cu numărare SQL și păstrarea UUID-ului după repornire. Folosește o singură instanță PostgreSQL existentă și citește rezultatul direct cu `psql` din container, prin rolul Contest. Nu decodează manual JWT-urile.
+
+Testul reconciliază clienții Keycloak și **repornește Contest**, deci nu îl rula în timpul unei demonstrații. Creează și șterge numai propriile conturi, clienți și profiluri temporare. Expirarea este testată cu un client temporar cu token scurt și așteptarea toleranței de ceas Spring; nu schimbă durata tokenurilor clienților aplicației. Politica publică de înregistrare este verificată ca neschimbată. Rezumatul fără credențiale ajunge în `tests/results/keycloak-profiles.json`, ignorat de Git.
+
+## Swagger UI — browser real automatizat
+
+Este folosit Chrome existent pe macOS, prin protocolul său de debugging și API-urile HTTP/WebSocket incluse în Java 21. Nu există o dependență nouă sau un serviciu suplimentar al aplicației. Jackson este din classpath-ul Contest deja existent.
+
+```sh
+python3 -B infrastructure/scripts/create-demo-user.py --role participant
+mvn -f contest-service/pom.xml --batch-mode --no-transfer-progress dependency:build-classpath -Dmdep.outputFile=/private/tmp/snapquest-browser-classpath.txt
+java --class-path "$(cat /private/tmp/snapquest-browser-classpath.txt)" tests/SwaggerUiBrowserCheck.java infrastructure/.secrets/demo-user-ID_AFISAT.json
+```
+
+Înlocuiește ultima cale cu fișierul privat afișat de script. Programul deschide un profil Chrome temporar headless, autorizează Swagger prin pagina reală Keycloak, execută PUT și GET cu „Try it out” și verifică HTTP 200 și subiectul propriu. Șterge profilul temporar al browserului; nu modifică profilul Chrome personal. Pentru altă locație a Chrome, exportă `CHROME_BINARY`. `CONTEST_PUBLIC_URL` configurează adresa paginii Swagger.
+
+Rezultatele sunt `tests/results/swagger-browser.json` și `swagger-profile.png`. Captura include exclusiv tabelul răspunsului; fragmentul curl din Swagger poate conține tokenul și este exclus. Parola demonstrativă și tokenurile nu sunt scrise în raport sau în captură.
+
+Pentru autentificarea manuală și explicația implementării, vezi [ghidul M2](../docs/keycloak-profiles.md). Rezultatele executate sunt în [raportul profilurilor](../docs/keycloak-profiles-verification.md).
