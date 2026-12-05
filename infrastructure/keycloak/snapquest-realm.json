@@ -1,0 +1,33 @@
+{
+  "realm": "snapquest",
+  "enabled": true,
+  "displayName": "SnapQuest",
+  "registrationAllowed": false,
+  "roles": {
+    "realm": [
+      { "name": "participant", "description": "Participant, conform Milestone 1" },
+      { "name": "organizer", "description": "Organizator, conform Milestone 1" },
+      { "name": "evaluator", "description": "Evaluator, conform Milestone 1" },
+      { "name": "administrator", "description": "Administrator, conform Milestone 1" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "snapquest-web",
+      "name": "SnapQuest Flutter Web",
+      "protocol": "openid-connect",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "${FRONTEND_PUBLIC_URL}/*",
+        "${FRONTEND_DEV_URL}/*"
+      ],
+      "webOrigins": ["${FRONTEND_PUBLIC_URL}", "${FRONTEND_DEV_URL}"],
+      "attributes": { "pkce.code.challenge.method": "S256" }
+    }
+  ]
+}

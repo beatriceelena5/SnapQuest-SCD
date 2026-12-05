@@ -1,0 +1,8 @@
+# Only the Flutter build output and Nginx configuration enter the image.
+**
+!Dockerfile
+!nginx/
+!nginx/default.conf
+!build/
+!build/web/
+!build/web/**
