@@ -23,11 +23,14 @@
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
       "redirectUris": [
-        "${FRONTEND_PUBLIC_URL}/*",
-        "${FRONTEND_DEV_URL}/*"
+        "${FRONTEND_PUBLIC_URL}/auth/callback.html",
+        "${FRONTEND_DEV_URL}/auth/callback.html"
       ],
       "webOrigins": ["${FRONTEND_PUBLIC_URL}", "${FRONTEND_DEV_URL}"],
-      "attributes": { "pkce.code.challenge.method": "S256" },
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${FRONTEND_PUBLIC_URL}/auth/callback.html##${FRONTEND_DEV_URL}/auth/callback.html"
+      },
       "protocolMappers": [
         {
           "name": "snapquest-contest-audience",

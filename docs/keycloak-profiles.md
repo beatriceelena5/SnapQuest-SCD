@@ -2,6 +2,8 @@
 
 Implementarea este în `feature/backend-openapi-first`. `main`, `feature/project-setup` și Evaluation Service nu sunt modificate. Fluxul funcțional folosește Keycloak, Contest Service și baza PostgreSQL `snapquest_contest` din instanța Swarm existentă.
 
+Această implementare backend este deja creată și publicată în commitul [`3cde8d8`](https://github.com/beatriceelena5/SnapQuest-SCD/commit/3cde8d855b8451074dc4b4500dadb9d516837679). Integrarea Flutter ulterioară este explicată în [ghidul frontendului](../frontend/README.md), cu rezultate în [raportul Flutter SSO](flutter-sso-verification.md). Instrucțiunile și testele Swagger de mai jos rămân valabile pentru backend.
+
 ## Contractul aprobat
 
 | Operație | Efect | Răspuns de succes |

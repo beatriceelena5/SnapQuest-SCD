@@ -122,6 +122,18 @@ def reconcile(admin):
                         "redirectUris": [callback], "webOrigins": [callback.split("/swagger-ui/")[0]]})
         swagger.setdefault("attributes", {})["pkce.code.challenge.method"] = "S256"
         admin.request("PUT", admin.realm_path + "/clients/" + swagger["id"], swagger)
+    web = admin.client("snapquest-web")
+    if web is None:
+        raise RuntimeError("Expected Keycloak client missing: snapquest-web")
+    origins = list(dict.fromkeys(os.getenv(name, default).rstrip("/") for name, default in (
+        ("FRONTEND_PUBLIC_URL", "http://localhost:8088"), ("FRONTEND_DEV_URL", "http://localhost:5173"))))
+    callbacks = [origin + "/auth/callback.html" for origin in origins]
+    web.update({"publicClient": True, "standardFlowEnabled": True, "implicitFlowEnabled": False,
+                "directAccessGrantsEnabled": False, "serviceAccountsEnabled": False,
+                "redirectUris": callbacks, "webOrigins": origins})
+    web.setdefault("attributes", {}).update({"pkce.code.challenge.method": "S256",
+                                             "post.logout.redirect.uris": "##".join(callbacks)})
+    admin.request("PUT", admin.realm_path + "/clients/" + web["id"], web)
     for name in ("snapquest-web", "snapquest-swagger"):
         client = admin.client(name)
         if client is None:
@@ -130,7 +142,7 @@ def reconcile(admin):
         admin.audience_mapper(client)
     assert set(ROLES) <= {role["name"] for role in admin.get("/roles")}
     assert admin.get("")["registrationAllowed"] == before
-    print("PASS existing realm reconciled: public Swagger client, PKCE, API audience; registration policy preserved")
+    print("PASS existing realm reconciled: public web/Swagger clients, PKCE, redirects/logout, API audience; registration policy preserved")
 
 
 if __name__ == "__main__":

@@ -128,6 +128,47 @@ class ProfileSecurityTest {
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.status").value(404));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"http://localhost:8088", "http://localhost:5173"})
+    void allowedFrontendPreflightsRunBeforeAuthentication(String origin) throws Exception {
+        for (String method : List.of("GET", "PUT")) {
+            mvc.perform(options("/api/v1/users/me").header("Origin", origin)
+                            .header("Access-Control-Request-Method", method)
+                            .header("Access-Control-Request-Headers", "authorization,content-type"))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Access-Control-Allow-Origin", origin))
+                    .andExpect(header().doesNotExist("Access-Control-Allow-Credentials"));
+        }
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void untrustedOriginMethodAndHeadersAreRejected() throws Exception {
+        mvc.perform(options("/api/v1/users/me").header("Origin", "https://untrusted.example.invalid")
+                        .header("Access-Control-Request-Method", "PUT"))
+                .andExpect(status().isForbidden()).andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
+        mvc.perform(options("/api/v1/users/me").header("Origin", "http://localhost:8088")
+                        .header("Access-Control-Request-Method", "DELETE"))
+                .andExpect(status().isForbidden());
+        mvc.perform(options("/api/v1/users/me").header("Origin", "http://localhost:8088")
+                        .header("Access-Control-Request-Method", "GET")
+                        .header("Access-Control-Request-Headers", "X-Unapproved"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void corsAllowsFrontendToReadSuccessAndAuthenticationErrors() throws Exception {
+        String jwt = token(ISSUER, "contest-service", Instant.now().plusSeconds(120), "subject", List.of("participant"), KEY);
+        mvc.perform(get("/api/v1/users/me").header("Origin", "http://localhost:8088")
+                        .header("Authorization", "Bearer " + jwt))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:8088"));
+        mvc.perform(get("/api/v1/users/me").header("Origin", "http://localhost:8088"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:8088"));
+    }
+
     private void reject(String jwt) throws Exception {
         mvc.perform(get("/api/v1/users/me").header("Authorization", "Bearer " + jwt))
                 .andExpect(status().isUnauthorized());

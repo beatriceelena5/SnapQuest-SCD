@@ -4,6 +4,8 @@ Platformă web distribuită pentru organizarea și evaluarea concursurilor fotog
 
 `feature/project-setup` păstrează infrastructura validată la commitul `1286b4f`. Dezvoltarea continuă exclusiv pe `feature/backend-openapi-first`, unde Contest Service implementează autentificarea JWT și profilurile automate OpenAPI-first. Milestone 2 este pe **11 decembrie 2026**.
 
+Implementarea Keycloak/profiluri este deja salvată și publicată în commitul [`3cde8d8`](https://github.com/beatriceelena5/SnapQuest-SCD/commit/3cde8d855b8451074dc4b4500dadb9d516837679). Etapa curentă adaugă integrarea Flutter Web, fără commit sau push nou până la aprobare.
+
 ## Ce există în această etapă
 
 - `contest-service`: Java 21 / Spring Boot 4.2.0, OpenAPI Generator 7.28.0 și springdoc 3.2.1; `PUT /api/v1/users/me` inițializează idempotent profilul, `GET` îl citește.
@@ -11,10 +13,10 @@ Platformă web distribuită pentru organizarea și evaluarea concursurilor fotog
 - Profiluri persistate prin Spring Data JPA/Hibernate, fără duplicate la cereri concurente; backendurile folosesc baze și roluri PostgreSQL distincte.
 - Spring Security OAuth2 Resource Server validează JWT-urile Keycloak, inclusiv audiența; accesul necesită un rol SnapQuest. Swagger oferă login Authorization Code + PKCE.
 - Keycloak, o singură instanță PostgreSQL, Redis și MinIO în stack.
-- Configurația containerului frontend, cu Nginx inclus. Proiectul Flutter va fi generat cu SDK-ul oficial după instalare; frontendul are inițial **zero replici**.
+- Aplicație Flutter Web reală: Login Keycloak cu Code + PKCE, inițializare automată PUT, citire GET, profil și Logout. Nginx servește aplicația în **o singură replică frontend**.
 - Health-check-uri și instrucțiuni reproductibile pentru Docker Swarm local.
 
-Fluxul Keycloak → JWT → Contest → PostgreSQL este funcțional în Swarm. Flutter și funcționalitățile concursurilor rămân pentru etapele următoare. Starea M2 este în [docs/milestone-2.md](docs/milestone-2.md).
+Fluxul Flutter → Keycloak → JWT → Contest → PostgreSQL rulează în Swarm. Funcționalitățile concursurilor rămân pentru etapele următoare. [Ghidul Flutter și demonstrația M2](frontend/README.md) explică autentificarea și pașii de prezentare; [raportul Flutter SSO](docs/flutter-sso-verification.md) conține verificările efective. Starea M2 este în [docs/milestone-2.md](docs/milestone-2.md).
 
 **[Ghidul funcțional Keycloak, Swagger și demonstrația M2](docs/keycloak-profiles.md)** explică implementarea și pașii de prezentare. [Raportul testelor efective](docs/keycloak-profiles-verification.md) include testele Java, Keycloak/PostgreSQL reale și browserul. Configurarea generatorului și IntelliJ este în [contest-service/README.md](contest-service/README.md). [Contractul propus pentru concursuri](docs/proposals/contest-api-v1.md) rămâne neimplementat, în așteptarea aprobării. Strategia SQL pentru profil este aprobată; [accesul local PostgreSQL din IntelliJ](docs/proposals/postgresql-schema-and-local-access.md) rămâne o alegere separată.
 
@@ -43,7 +45,7 @@ export PATH="$JAVA_HOME/bin:$PATH"
 
 Pe Apple Silicon, imaginile trebuie să suporte `linux/arm64`; cele alese sunt verificate prin construirea/pornirea locală atunci când este posibil. Rezultatele efective sunt în [docs/verification.md](docs/verification.md).
 
-## Instalarea Flutter înainte de generarea proiectului
+## Instalarea Flutter
 
 Pașii compleți sunt în [frontend/README.md](frontend/README.md). Pe macOS Apple Silicon descarcă SDK-ul stable **ARM64** din [pagina oficială Flutter](https://docs.flutter.dev/install/manual), extrage-l în `$HOME/development/flutter` și adaugă în `~/.zprofile`:
 
@@ -61,7 +63,7 @@ flutter doctor -v
 flutter devices
 ```
 
-Nu este necesar să configurezi Android/iOS pentru acest proiect web. Fișierele generate de Flutter nu sunt scrise manual în acest branch.
+Nu este necesar să configurezi Android/iOS pentru acest proiect web. Proiectul a fost generat cu SDK-ul oficial Flutter **3.50.2 / Dart 3.14.2**; nu mai rula `flutter create` peste sursele implementate. Alternativa verificată de instalare din sursa oficială este în [frontend/README.md](frontend/README.md#sdk-pe-macos).
 
 ## Configurația locală și credențialele
 
@@ -107,7 +109,7 @@ Faza `generate-sources` validează contractul Contest și generează interfețel
 Pentru acest branch, după încărcarea `.env`, folosește un tag nou pentru Contest, păstrând imaginea prototipului:
 
 ```sh
-export CONTEST_IMAGE=snapquest/contest-service:keycloak-profiles
+export CONTEST_IMAGE=snapquest/contest-service:flutter-sso
 ```
 
 Construiește imaginile:
@@ -121,6 +123,15 @@ docker build --tag "$MINIO_IMAGE" infrastructure/minio
 Dockerfile-urile au o etapă Maven/JDK pentru compilare și o etapă JRE pentru rulare. Aplicația rulează cu utilizator fără privilegii root. JAR-ul compilat pe host nu este necesar la `docker build`.
 
 Imaginea MinIO se construiește separat din binarul publicat în release-ul oficial GitHub, verificat cu SHA-256 fixat în Dockerfile pentru ARM64 și AMD64. Registrul Quay a răspuns HTTP 401, iar Docker Hub a refuzat descărcarea imaginii istorice la verificare. Nu este necesar un compilator Go sau alt serviciu pentru acest build. MinIO rulează tot fără root.
+
+Construiește și frontendul real înainte de deploy:
+
+```sh
+bash infrastructure/scripts/build-frontend.sh
+docker build --tag "$FRONTEND_IMAGE" frontend
+```
+
+Scriptul folosește Flutter din PATH sau din `FLUTTER_BIN` și include URL-urile publice Keycloak/Contest din variabile. `frontend/build/web` rămâne ignorat de Git, dar este copiat în imaginea Nginx.
 
 ## Pornirea pe un singur nod Docker Swarm
 
@@ -148,7 +159,7 @@ done
 
 La deploy-urile următoare păstrează aceleași Secrets; nu repeta crearea dacă există deja. Docker nu permite citirea înapoi a valorilor Secrets. Păstrează fișierele locale pentru accesul administrativ și pentru recuperare.
 
-Validează și lansează configurația:
+Pentru un stack nou, validează și lansează configurația:
 
 ```sh
 docker stack config --compose-file infrastructure/stack.yml > /dev/null
@@ -159,7 +170,9 @@ docker stack ps "$STACK_NAME" --no-trunc
 
 `--resolve-image never` permite utilizarea imaginilor backend și MinIO construite local pe acest **singur nod**. Workerul poate descărca celelalte imagini ale infrastructurii dacă lipsesc. Pentru un cluster cu mai multe noduri va fi necesar un registry accesibil tuturor nodurilor; nu adăugăm un registry în acest proiect.
 
-Starea așteptată după inițializare: Contest `1/1`, Evaluation **`2/2`**, PostgreSQL/Keycloak/Redis/MinIO `1/1`, frontend `0/0`. Swarm pornește serviciile independent; backendurile sau Keycloak se pot reporni până când PostgreSQL termină inițializarea. Urmărește progresul cu comenzile de mai sus.
+Starea așteptată după inițializare: Contest `1/1`, Evaluation **`2/2`**, PostgreSQL/Keycloak/Redis/MinIO `1/1`, frontend **`1/1`**. Swarm pornește serviciile independent; backendurile sau Keycloak se pot reporni până când PostgreSQL termină inițializarea. Urmărește progresul cu comenzile de mai sus.
+
+Pentru stack-ul persistent deja creat, Docker Configs existente nu pot fi rescrise în loc. Folosește [actualizarea țintită a Contest și frontendului](frontend/README.md#build-și-swarm) și helperul administrativ pentru realm, fără oprirea bazelor sau a Evaluation. Mediul verificat folosește `STACK_NAME=snapquest-setup-check` și `SECRET_PREFIX=snapquest_setup_check`.
 
 După pornirea Keycloak, aplică și configurația clienților în realm-ul persistent și creează explicit un utilizator demonstrativ:
 
@@ -168,7 +181,7 @@ python3 -B infrastructure/scripts/keycloak_admin.py
 python3 -B infrastructure/scripts/create-demo-user.py --role participant
 ```
 
-Credențialele sunt scrise numai într-un fișier privat ignorat de Git. Autentificarea în Swagger și verificarea GET/PUT sunt descrise în [ghidul M2](docs/keycloak-profiles.md#demonstrație-prin-swagger-ui). Politica de înregistrare publică nu este modificată.
+Credențialele sunt scrise numai într-un fișier privat ignorat de Git. Deschide frontendul pe `http://localhost:8088` și apasă Login. [Ghidul Flutter](frontend/README.md#demonstrație-milestone-2) descrie demonstrația; [ghidul backendului](docs/keycloak-profiles.md#demonstrație-prin-swagger-ui) păstrează și varianta Swagger. Politica de înregistrare publică nu este modificată.
 
 ## Verificarea serviciilor
 
@@ -193,26 +206,23 @@ Testul prin portul public verifică serviciul Evaluation ca întreg; dovada celo
 | Evaluation Service | `http://localhost:8082/actuator/health` |
 | Keycloak Admin Console | `http://localhost:8080/admin/` |
 | MinIO API / Console | `http://localhost:9000` / `http://localhost:9001` |
-| Frontend, după activare | `http://localhost:8088` |
+| Frontend Flutter / Nginx | `http://localhost:8088` |
 
 Administratorul Keycloak este `KEYCLOAK_ADMIN_USER`, iar parola se află în `infrastructure/.secrets/keycloak_admin_password`. Contul MinIO este în fișierele `minio_root_user` și `minio_root_password`. Deschide local fișierele când ai nevoie de autentificare; nu le copia în documentație sau capturi de ecran.
 
-## Activarea frontendului după instalarea Flutter
+## Verificarea frontendului
 
-Urmează [frontend/README.md](frontend/README.md) pentru generare cu `flutter create`. Apoi:
+Sursele sunt deja generate și implementate. Pentru verificare:
 
 ```sh
 cd frontend
 flutter analyze
 flutter test
-flutter build web --release
 cd ..
-docker build --tag "$FRONTEND_IMAGE" frontend
-export FRONTEND_REPLICAS=1
-docker stack deploy --compose-file infrastructure/stack.yml --resolve-image never "$STACK_NAME"
+STACK_NAME=snapquest-setup-check python3 -B tests/flutter_web_e2e.py
 ```
 
-Actualizează și `FRONTEND_REPLICAS=1` în fișierul local `.env` pentru pornirile viitoare. Nginx este inclus în imaginea `frontend`, fără un serviciu Nginx separat. Codul rulat în browser va utiliza URL-uri publice, nu nume DNS Docker. Integrarea API/SSO a frontendului nu este încă implementată.
+`.env.example` activează `FRONTEND_REPLICAS=1`; păstrează această valoare și în configurația locală folosită. Nginx este inclus în imaginea `frontend`, fără un serviciu separat. Browserul folosește URL-uri publice. Contest permite CORS numai pentru originile exacte `FRONTEND_PUBLIC_URL` și `FRONTEND_DEV_URL`, cu GET/PUT și antetele necesare, fără wildcard și fără autentificare prin cookie.
 
 ## PostgreSQL, rețele și persistență
 

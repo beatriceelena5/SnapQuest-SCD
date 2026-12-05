@@ -28,7 +28,7 @@ python3 -m json.tool infrastructure/keycloak/snapquest-realm.json > /dev/null
 git diff --check
 ```
 
-`mvn verify` pentru Contest generează API-ul, compilează, execută 15 teste Java pentru service și securitate și împachetează aplicația. Evaluation păstrează verificările sale inițiale. `docker stack config` validează formatul Swarm și interpolarea; nu dovedește că imaginile pot fi descărcate sau că serviciile pornesc.
+`mvn verify` pentru Contest generează API-ul, compilează, execută 19 teste Java pentru service, securitate și CORS și împachetează aplicația. Evaluation păstrează verificările sale inițiale. `docker stack config` validează formatul Swarm și interpolarea; nu dovedește că imaginile pot fi descărcate sau că serviciile pornesc.
 
 ## Health după deploy
 
@@ -95,7 +95,7 @@ mvn -f contest-service/pom.xml --batch-mode --no-transfer-progress clean verify
 
 `UserProfileServiceTest` are șase teste: creare, reutilizare cu metadate inițiale, GET fără inserare, rollback înainte de recitirea în tranzacție nouă, propagarea altor erori și o cursă forțată cu două fire de execuție. Repository-ul și managerul de tranzacții sunt simulate; acestea sunt teste unitare, nu o dovadă de persistență reală.
 
-`ProfileSecurityTest` are nouă execuții, inclusiv testul parametrizat pentru cele patru roluri. Folosește MockMvc, configurația reală de securitate și tokenuri RSA semnate prin Nimbus/Spring, cu chei temporare generate în memorie. Verifică token absent/malformat, semnătură greșită, expirare, issuer/audience greșite, claim-uri obligatorii lipsă, lipsa rolului, GET 404 și faptul că datele trimise de client nu pot schimba identitatea sau rolurile din JWT. Service-ul este simulat în aceste teste web.
+`ProfileSecurityTest` are 13 execuții, inclusiv testele parametrizate pentru roluri și originile CORS. Folosește MockMvc, configurația reală de securitate și tokenuri RSA semnate prin Nimbus/Spring, cu chei temporare generate în memorie. Verifică token absent/malformat, semnătură greșită, expirare, issuer/audience greșite, claim-uri obligatorii lipsă, lipsa rolului, GET 404 și faptul că datele trimise de client nu pot schimba identitatea sau rolurile din JWT. CORS permite preflight pentru originile exacte 8088/5173, respinge origine/metodă/antete neaprobate și păstrează antetele pentru răspunsuri 200 și 401. Service-ul este simulat în aceste teste web.
 
 ## Integrare reală Keycloak / PostgreSQL / Docker Swarm
 
@@ -124,3 +124,30 @@ java --class-path "$(cat /private/tmp/snapquest-browser-classpath.txt)" tests/Sw
 Rezultatele sunt `tests/results/swagger-browser.json` și `swagger-profile.png`. Captura include exclusiv tabelul răspunsului; fragmentul curl din Swagger poate conține tokenul și este exclus. Parola demonstrativă și tokenurile nu sunt scrise în raport sau în captură.
 
 Pentru autentificarea manuală și explicația implementării, vezi [ghidul M2](../docs/keycloak-profiles.md). Rezultatele executate sunt în [raportul profilurilor](../docs/keycloak-profiles-verification.md).
+
+## Flutter Web — analiză și teste locale
+
+```sh
+cd frontend
+flutter analyze
+flutter test
+cd ..
+```
+
+Cele 15 teste Flutter acoperă încărcarea, Login/Logout, afișarea profilului și metadatele nullable, PUT înainte de GET, reutilizare, lipsa tokenului, erori HTTP 401/403/503, răspuns JSON invalid, sanitizarea mesajelor și retry. Autentificarea și HTTP sunt simulate în aceste teste; ele nu sunt dovada loginului Keycloak real.
+
+## Flutter Web — browser, Keycloak, API și PostgreSQL reale
+
+După build și activarea frontendului în Nginx/Swarm:
+
+```sh
+STACK_NAME=snapquest-setup-check python3 -B tests/flutter_web_e2e.py
+```
+
+Scriptul configurează clientul existent, creează două identități temporare, compilează transportul Java/Chrome existent și verificarea Flutter, apoi rulează browserul. Necesită JDK 21, Maven, Python, Chrome și stack-ul pornit; nu instalează un framework nou de browser. `SNAPQUEST_MAVEN_REPO_LOCAL` poate selecta cache-ul Maven, iar `CHROME_BINARY` locația Chrome.
+
+Verifică 12 scenarii: pagina anonimă, PKCE S256, parolă greșită respinsă real de Keycloak, login și PUT/GET automate, afișarea profilului, reload, logout real, reautentificare cu același UUID, eroare de rețea și retry, callback OAuth cu eroare și JWT fără rol. Eroarea de rețea și callback-ul `access_denied` sunt simulate prin Chrome; loginul, parola greșită, tokenurile și răspunsul 403 sunt reale. Verifică separat lipsa erorilor CORS și antetul exact pentru originea frontendului.
+
+La final, `psql` confirmă o singură înregistrare pentru participant și zero pentru utilizatorul fără rol. Sunt șterse numai aceste identități și profilurile lor; datele existente rămân. Raportul fără tokenuri și captura profilului sunt în `tests/results/flutter-browser.json` și `flutter-profile.png`, ignorate de Git. Chrome folosește un profil temporar, separat de profilul personal, închis și șters după verificare.
+
+Rezultatele curente și limitele testării sunt în [raportul Flutter SSO](../docs/flutter-sso-verification.md). Commitul backend `3cde8d8` este deja publicat; testele Flutter sunt etapa ulterioară.

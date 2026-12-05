@@ -1,8 +1,10 @@
 # Verificări Keycloak și profiluri — 5 decembrie 2026
 
+Raport istoric al verificării backendului, executate înaintea commitului. Implementarea a fost ulterior salvată și publicată în commitul [`3cde8d8`](https://github.com/beatriceelena5/SnapQuest-SCD/commit/3cde8d855b8451074dc4b4500dadb9d516837679). Pentru starea curentă cu Flutter vezi [flutter-sso-verification.md](flutter-sso-verification.md).
+
 ## Rezultat și mediu
 
-Fluxul Keycloak → JWT → Contest → JPA → PostgreSQL a trecut verificările funcționale în Docker Swarm pe un singur nod local macOS Apple Silicon. Au fost folosite infrastructura, cele trei volume și opt Secrets deja existente, fără altă instanță PostgreSQL în stack. Evaluation rămâne nemodificat, cu două replici. Branch-ul de lucru este `feature/backend-openapi-first`, HEAD `761f7fb`; nu au fost create branch-uri sau commituri și nu s-a executat push/merge/rebase.
+Fluxul Keycloak → JWT → Contest → JPA → PostgreSQL a trecut verificările funcționale în Docker Swarm pe un singur nod local macOS Apple Silicon. Au fost folosite infrastructura, cele trei volume și opt Secrets deja existente, fără altă instanță PostgreSQL în stack. Evaluation rămâne nemodificat, cu două replici. Verificarea a pornit de la `761f7fb` pe `feature/backend-openapi-first`; rezultatul este acum în commitul publicat `3cde8d8`. `main` și `feature/project-setup` nu au fost modificate; nu s-a executat merge/rebase.
 
 Versiuni verificate: JDK local Corretto 21.0.11, Maven 3.9.16, JRE container 21.0.13.1, Spring Boot 4.2.0, OpenAPI Generator 7.28.0, springdoc 3.2.1, Keycloak 26.8.2, PostgreSQL 17.12 și Docker Engine 29.5.2.
 

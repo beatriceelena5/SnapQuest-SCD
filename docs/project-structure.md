@@ -35,12 +35,22 @@ SnapQuest-SCD/
 │       ├── java/ro/snapquest/evaluation/EvaluationServiceApplication.java
 │       └── resources/application.yml
 ├── frontend/
-│   ├── README.md, Dockerfile, .dockerignore
+│   ├── README.md, Dockerfile, .dockerignore, .gitignore, .metadata
+│   ├── pubspec.yaml, pubspec.lock, analysis_options.yaml
+│   ├── lib/
+│   │   ├── main.dart, app.dart
+│   │   ├── config/app_config.dart
+│   │   ├── auth/ (authentication_service, oidc_authentication_service, session_controller)
+│   │   ├── models/user_profile.dart
+│   │   ├── services/profile_api.dart
+│   │   └── pages/ (login_page, profile_page)
+│   ├── web/ (index.html, manifest.json, favicon.png, icons/, auth/callback.html, auth/callback.js)
+│   ├── test/ (app_test, session_controller_test, helpers/fake_authentication)
 │   └── nginx/default.conf
 ├── infrastructure/
 │   ├── .env.example
 │   ├── stack.yml
-│   ├── scripts/ (create-secrets.sh, keycloak_admin.py, create-demo-user.py)
+│   ├── scripts/ (create-secrets.sh, keycloak_admin.py, create-demo-user.py, build-frontend.sh)
 │   ├── postgres/init-databases.sh
 │   ├── keycloak/start.sh, healthcheck.sh, snapquest-realm.json
 │   ├── minio/Dockerfile, .dockerignore, start.sh
@@ -52,6 +62,7 @@ SnapQuest-SCD/
 │   ├── openapi-first-verification.md
 │   ├── keycloak-profiles.md
 │   ├── keycloak-profiles-verification.md
+│   ├── flutter-sso-verification.md
 │   └── proposals/
 │       ├── contest-api-v1.md
 │       └── postgresql-schema-and-local-access.md
@@ -63,10 +74,18 @@ SnapQuest-SCD/
     ├── openapi-generator-compatibility.sh
     ├── keycloak_profile_e2e.py
     ├── SwaggerUiBrowserCheck.java
+    ├── FlutterWebBrowserCheck.java
+    ├── flutter_web_e2e.py
     └── fixtures/openapi-generator-compatibility.yaml
 ```
 
-`frontend/lib/`, `frontend/web/`, manifestul Flutter și testele sale vor apărea după `flutter create`, fără generare manuală. Cele șase pachete Contest conțin implementările profilurilor; nu există clase sau pachete goale create pentru a simula structura. Testele Java sunt în `contest-service/src/test/java`; verificările între componente sunt în `tests/`. Sursele generate sunt sub `contest-service/target/generated-sources`, ignorat de Git, și nu apar printre sursele manuale.
+Structura Flutter a fost creată cu `flutter create` din SDK-ul oficial, apoi au fost implementate autentificarea, profilul și testele. Cele șase pachete Contest conțin implementările profilurilor; nu există clase sau pachete goale create pentru a simula structura. Testele Java sunt în `contest-service/src/test/java`; verificările între componente sunt în `tests/`. Sursele generate Java rămân sub `contest-service/target/generated-sources`, iar buildurile Flutter în `frontend/build`, ambele ignorate de Git.
+
+## Flutter și integrarea browserului
+
+`OidcAuthenticationService` adaptează `oidc` la clientul public `snapquest-web`, cu Code + PKCE S256, redirect în aceeași filă și logout OIDC. Callback-ul static verifică cererea și întoarcerea în aceeași origine, apoi lasă bibliotecii validarea rezultatului. `SessionController` gestionează încărcarea, profilul și erorile; după autentificare cere access tokenul și apelează `ProfileApi.initialize` urmat de `getCurrent`. `UserProfile` Dart reprezintă cele cinci câmpuri aprobate; pagina afișează username, email și roluri din GET.
+
+`AppConfig` citește emitentul și API-ul din `--dart-define`, cu URL-uri publice accesibile browserului. Nginx servește buildul real și callback-ul în containerul frontend existent, fără proxy sau serviciu nou. Contest integrează filtrul CORS înainte de autentificare: numai originile exacte `FRONTEND_PUBLIC_URL` și `FRONTEND_DEV_URL`, metodele GET/PUT și antetele necesare. Preflight nu necesită JWT, iar operațiile reale păstrează validarea și autorizarea existente. [Ghidul frontendului](../frontend/README.md) detaliază configurația și demonstrația.
 
 ## Backenduri
 
@@ -119,7 +138,7 @@ Frontendul rulează în browserul utilizatorului. Acesta necesită URL-uri publi
 
 Realm-ul `snapquest` conține rolurile din M1: `participant`, `organizer`, `evaluator`, `administrator`. Acestea sunt denumiri tehnice ale rolurilor documentate. Conturile demonstrative se creează explicit cu `create-demo-user.py`, fără credențiale versionate. Nu se introduc reguli de permisiuni pentru concursuri sau atribuiri automate de roluri utilizatorilor aplicației.
 
-Clienții `snapquest-web` și `snapquest-swagger` sunt publici, cu Authorization Code și PKCE S256. Nu conțin client secret. Implicit Flow și Direct Access Grants sunt dezactivate. Ambii primesc audiența `contest-service` în tokenul de acces. Redirect-urile folosesc URL-urile publice ale frontendului, respectiv Swagger. Startul `start-dev --import-realm` este destinat laboratorului local. Health-check-ul folosește portul intern de management 9000 și Bash, deoarece imaginea Keycloak nu include curl.
+Clienții `snapquest-web` și `snapquest-swagger` sunt publici, cu Authorization Code și PKCE S256. Nu conțin client secret. Implicit Flow și Direct Access Grants sunt dezactivate. Ambii primesc audiența `contest-service` în tokenul de acces. Clientul web are callback-uri exacte `/auth/callback.html` pentru porturile 8088 și 5173, inclusiv ca redirect după logout; Swagger păstrează callback-ul său. Startul `start-dev --import-realm` este destinat laboratorului local. Health-check-ul folosește portul intern de management 9000 și Bash, deoarece imaginea Keycloak nu include curl.
 
 Scriptul de pornire Keycloak citește doar parolele bazei sale și ale administratorului bootstrap. Baza Keycloak păstrează realm-ul și utilizatorii. Modificările fișierului de import nu suprascriu automat un realm deja existent; `keycloak_admin.py` reconciliază clienții în acel realm, păstrând politica de înregistrare publică. [Ghidul profilurilor](keycloak-profiles.md) explică pașii.
 
