@@ -1,13 +1,53 @@
+# macOS and editors
 .DS_Store
+._*
+.Spotlight-V100/
+.Trashes/
 .idea/
 .vscode/
+*.iml
+*.swp
+*~
+
+# Local configuration and credentials (examples contain no credentials)
+# Store private demo password files and generated demo-user JSON under .secrets/.
 .env
 .env.*
 !.env.example
-*.log
-**/build/
+.secrets/
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+
+# Java / Maven / Gradle
 **/target/
+**/build/
 **/.gradle/
+*.class
+*.jar
+*.war
+*.hprof
+
+# Flutter / Dart (pubspec.lock should be committed for the application)
 **/.dart_tool/
+**/.pub/
+**/.pub-cache/
+**/.flutter-plugins
 **/.flutter-plugins-dependencies
 **/coverage/
+**/doc/api/
+**/flutter_*.png
+**/flutter_*.log
+
+# Logs and local verification output
+*.log
+tests/results/
+__pycache__/
+*.pyc
+
+# Keep Markdown documentation tracked; the supplied project PDF stays local.
+/docs/M1_341C4_Salavastru_Beatrice-Elena.pdf

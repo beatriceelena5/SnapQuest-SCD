@@ -1,0 +1,311 @@
+# docker stack deploy uses the legacy Compose v3 format.
+version: "3.8"
+
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:?Source infrastructure/.env first}
+    environment:
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:?Set POSTGRES_ADMIN_USER}
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_admin_password
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+      CONTEST_DB_NAME: ${CONTEST_DB_NAME:?Set CONTEST_DB_NAME}
+      CONTEST_DB_USER: ${CONTEST_DB_USER:?Set CONTEST_DB_USER}
+      EVALUATION_DB_NAME: ${EVALUATION_DB_NAME:?Set EVALUATION_DB_NAME}
+      EVALUATION_DB_USER: ${EVALUATION_DB_USER:?Set EVALUATION_DB_USER}
+      KEYCLOAK_DB_NAME: ${KEYCLOAK_DB_NAME:?Set KEYCLOAK_DB_NAME}
+      KEYCLOAK_DB_USER: ${KEYCLOAK_DB_USER:?Set KEYCLOAK_DB_USER}
+    secrets:
+      - postgres_admin_password
+      - contest_db_password
+      - evaluation_db_password
+      - keycloak_db_password
+    configs:
+      - source: postgres_init
+        target: /docker-entrypoint-initdb.d/10-snapquest.sh
+        mode: 0555
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - contest_data
+      - evaluation_data
+      - identity_data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.role == manager]
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+
+  contest-service:
+    image: ${CONTEST_IMAGE:?Build and set CONTEST_IMAGE}
+    environment:
+      SERVER_PORT: "8080"
+      DB_HOST: ${DB_HOST:?Set DB_HOST}
+      DB_PORT: ${DB_PORT:?Set DB_PORT}
+      DB_NAME: ${CONTEST_DB_NAME:?Set CONTEST_DB_NAME}
+      DB_USER: ${CONTEST_DB_USER:?Set CONTEST_DB_USER}
+      KEYCLOAK_INTERNAL_URL: ${KEYCLOAK_INTERNAL_URL:?Set KEYCLOAK_INTERNAL_URL}
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_PUBLIC_URL:?Set KEYCLOAK_PUBLIC_URL}/realms/snapquest
+      KEYCLOAK_JWK_SET_URI: ${KEYCLOAK_INTERNAL_URL:?Set KEYCLOAK_INTERNAL_URL}/realms/snapquest/protocol/openid-connect/certs
+      KEYCLOAK_API_AUDIENCE: ${KEYCLOAK_API_AUDIENCE:-contest-service}
+      FRONTEND_PUBLIC_URL: ${FRONTEND_PUBLIC_URL:?Set FRONTEND_PUBLIC_URL}
+      FRONTEND_DEV_URL: ${FRONTEND_DEV_URL:?Set FRONTEND_DEV_URL}
+      EVALUATION_SERVICE_URL: ${EVALUATION_INTERNAL_URL:?Set EVALUATION_INTERNAL_URL}
+      MINIO_ENDPOINT: ${MINIO_INTERNAL_URL:?Set MINIO_INTERNAL_URL}
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=65.0
+    secrets:
+      - source: contest_db_password
+        target: spring.datasource.password
+    ports:
+      - target: 8080
+        published: ${CONTEST_HTTP_PORT:?Set CONTEST_HTTP_PORT}
+        protocol: tcp
+        mode: ingress
+    networks:
+      - api
+      - contest_data
+      - identity
+      - storage
+    stop_grace_period: 30s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          memory: 768M
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+
+  evaluation-service:
+    image: ${EVALUATION_IMAGE:?Build and set EVALUATION_IMAGE}
+    environment:
+      SERVER_PORT: "8080"
+      DB_HOST: ${DB_HOST:?Set DB_HOST}
+      DB_PORT: ${DB_PORT:?Set DB_PORT}
+      DB_NAME: ${EVALUATION_DB_NAME:?Set EVALUATION_DB_NAME}
+      DB_USER: ${EVALUATION_DB_USER:?Set EVALUATION_DB_USER}
+      KEYCLOAK_INTERNAL_URL: ${KEYCLOAK_INTERNAL_URL:?Set KEYCLOAK_INTERNAL_URL}
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_PUBLIC_URL:?Set KEYCLOAK_PUBLIC_URL}/realms/snapquest
+      CONTEST_SERVICE_URL: ${CONTEST_INTERNAL_URL:?Set CONTEST_INTERNAL_URL}
+      REDIS_HOST: ${REDIS_HOST:?Set REDIS_HOST}
+      REDIS_PORT: ${REDIS_PORT:?Set REDIS_PORT}
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=65.0
+    secrets:
+      - source: evaluation_db_password
+        target: spring.datasource.password
+    ports:
+      - target: 8080
+        published: ${EVALUATION_HTTP_PORT:?Set EVALUATION_HTTP_PORT}
+        protocol: tcp
+        mode: ingress
+    networks:
+      - api
+      - evaluation_data
+      - identity
+      - cache
+    stop_grace_period: 30s
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          memory: 768M
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+
+  keycloak:
+    image: ${KEYCLOAK_IMAGE:?Set KEYCLOAK_IMAGE}
+    entrypoint: ["/bin/bash", "/opt/keycloak/bin/snapquest-start.sh"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://${DB_HOST:?Set DB_HOST}:${DB_PORT:?Set DB_PORT}/${KEYCLOAK_DB_NAME:?Set KEYCLOAK_DB_NAME}
+      KC_DB_USERNAME: ${KEYCLOAK_DB_USER:?Set KEYCLOAK_DB_USER}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:?Set KEYCLOAK_ADMIN_USER}
+      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:?Set KEYCLOAK_PUBLIC_URL}
+      KC_HEALTH_ENABLED: "true"
+      KC_METRICS_ENABLED: "true"
+      FRONTEND_PUBLIC_URL: ${FRONTEND_PUBLIC_URL:?Set FRONTEND_PUBLIC_URL}
+      FRONTEND_DEV_URL: ${FRONTEND_DEV_URL:?Set FRONTEND_DEV_URL}
+      CONTEST_PUBLIC_URL: ${CONTEST_PUBLIC_URL:?Set CONTEST_PUBLIC_URL}
+    secrets:
+      - keycloak_db_password
+      - keycloak_admin_password
+    configs:
+      - source: keycloak_start
+        target: /opt/keycloak/bin/snapquest-start.sh
+      - source: keycloak_health
+        target: /opt/keycloak/bin/snapquest-health.sh
+      - source: keycloak_realm
+        target: /opt/keycloak/data/import/snapquest-realm.json
+    ports:
+      - target: 8080
+        published: ${KEYCLOAK_HTTP_PORT:?Set KEYCLOAK_HTTP_PORT}
+        protocol: tcp
+        mode: ingress
+    networks:
+      - identity
+      - identity_data
+    healthcheck:
+      test: ["CMD", "/bin/bash", "/opt/keycloak/bin/snapquest-health.sh"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 180s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          memory: 1G
+      restart_policy:
+        condition: on-failure
+        delay: 15s
+
+  redis:
+    image: ${REDIS_IMAGE:?Set REDIS_IMAGE}
+    command: ["/bin/sh", "/usr/local/etc/redis/snapquest-start.sh"]
+    secrets:
+      - redis_password
+    configs:
+      - source: redis_start
+        target: /usr/local/etc/redis/snapquest-start.sh
+    volumes:
+      - redis_data:/data
+    networks:
+      - cache
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$(cat /run/secrets/redis_password)\" redis-cli ping | grep -qx PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.role == manager]
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+
+  minio:
+    image: ${MINIO_IMAGE:?Set MINIO_IMAGE}
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER_FILE: /run/secrets/minio_root_user
+      MINIO_ROOT_PASSWORD_FILE: /run/secrets/minio_root_password
+    secrets:
+      - minio_root_user
+      - minio_root_password
+    volumes:
+      - minio_data:/data
+    ports:
+      - target: 9000
+        published: ${MINIO_API_PORT:?Set MINIO_API_PORT}
+        protocol: tcp
+        mode: ingress
+      - target: 9001
+        published: ${MINIO_CONSOLE_PORT:?Set MINIO_CONSOLE_PORT}
+        protocol: tcp
+        mode: ingress
+    networks:
+      - storage
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.role == manager]
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+
+  frontend:
+    image: ${FRONTEND_IMAGE:?Set FRONTEND_IMAGE}
+    ports:
+      - target: 80
+        published: ${FRONTEND_HTTP_PORT:?Set FRONTEND_HTTP_PORT}
+        protocol: tcp
+        mode: ingress
+    networks:
+      - web
+    deploy:
+      replicas: ${FRONTEND_REPLICAS:-0}
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+
+networks:
+  api:
+    driver: overlay
+  identity:
+    driver: overlay
+  contest_data:
+    driver: overlay
+    internal: true
+  evaluation_data:
+    driver: overlay
+    internal: true
+  identity_data:
+    driver: overlay
+    internal: true
+  cache:
+    driver: overlay
+    internal: true
+  storage:
+    driver: overlay
+    internal: true
+  web:
+    driver: overlay
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:
+
+configs:
+  postgres_init:
+    file: ./postgres/init-databases.sh
+  keycloak_start:
+    file: ./keycloak/start.sh
+  keycloak_health:
+    file: ./keycloak/healthcheck.sh
+  keycloak_realm:
+    file: ./keycloak/snapquest-realm.json
+  redis_start:
+    file: ./redis/start.sh
+
+secrets:
+  postgres_admin_password:
+    external: true
+    name: ${SECRET_PREFIX:?Set SECRET_PREFIX}_postgres_admin_password
+  contest_db_password:
+    external: true
+    name: ${SECRET_PREFIX:?Set SECRET_PREFIX}_contest_db_password
+  evaluation_db_password:
+    external: true
+    name: ${SECRET_PREFIX:?Set SECRET_PREFIX}_evaluation_db_password
+  keycloak_db_password:
+    external: true
+    name: ${SECRET_PREFIX:?Set SECRET_PREFIX}_keycloak_db_password
+  keycloak_admin_password:
+    external: true
+    name: ${SECRET_PREFIX:?Set SECRET_PREFIX}_keycloak_admin_password
+  redis_password:
+    external: true
+    name: ${SECRET_PREFIX:?Set SECRET_PREFIX}_redis_password
+  minio_root_user:
+    external: true
+    name: ${SECRET_PREFIX:?Set SECRET_PREFIX}_minio_root_user
+  minio_root_password:
+    external: true
+    name: ${SECRET_PREFIX:?Set SECRET_PREFIX}_minio_root_password
