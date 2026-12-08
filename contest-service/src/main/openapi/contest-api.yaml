@@ -1,0 +1,338 @@
+openapi: 3.0.3
+info:
+  title: SnapQuest Contest Service
+  version: 0.2.0
+  description: >-
+    User profiles and photo contest metadata.
+    Swagger uses the configured OIDC issuer.
+servers:
+  - url: /
+tags:
+  - name: Users
+    description: Current user profile identified by the validated JWT subject.
+  - name: Contests
+    description: Contest creation and public metadata.
+security:
+  - keycloak: []
+paths:
+  /api/v1/contests:
+    post:
+      tags: [Contests]
+      operationId: createContest
+      summary: Create a contest
+      description: >-
+        Requires the organizer role and an initialized profile.
+        The organizer comes from JWT sub. Past and overlapping periods are allowed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContestCreateRequest'
+      responses:
+        '201':
+          description: Contest created
+          headers:
+            Location:
+              description: Created resource location
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContestResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Initialize the organizer profile with PUT /api/v1/users/me first
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemResponse'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags: [Contests]
+      operationId: listContests
+      summary: List contests
+      description: >-
+        Public list without filtering or pagination. An empty list returns [].
+        A supplied invalid bearer token returns 401.
+      security: []
+      responses:
+        '200':
+          description: All contests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ContestResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/contests/{contestId}:
+    get:
+      tags: [Contests]
+      operationId: getContest
+      summary: Get contest details
+      description: Public metadata. A supplied invalid bearer token returns 401.
+      security: []
+      parameters:
+        - name: contestId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Contest details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContestResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Contest not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemResponse'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/users/me:
+    put:
+      tags: [Users]
+      operationId: initializeCurrentUserProfile
+      summary: Initialize user profile
+      description: >-
+        Requires a SnapQuest role. Repeated or concurrent requests reuse one profile.
+        Username and email are captured once.
+      responses:
+        '200':
+          description: Profile initialized or reused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags: [Users]
+      operationId: getCurrentUserProfile
+      summary: Get current user profile
+      description: >-
+        Reads the existing profile without writing. Requires a SnapQuest role.
+        Roles come from the current JWT.
+      responses:
+        '200':
+          description: Current user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileResponse'
+        '404':
+          description: Profile not initialized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+components:
+  securitySchemes:
+    keycloak:
+      type: oauth2
+      description: Authorization Code with PKCE S256 and SnapQuest realm roles.
+      flows:
+        authorizationCode:
+          authorizationUrl: https://keycloak.invalid/realms/snapquest/protocol/openid-connect/auth
+          tokenUrl: https://keycloak.invalid/realms/snapquest/protocol/openid-connect/token
+          scopes:
+            openid: OpenID Connect identity
+            profile: Profile information
+            email: Email address
+  schemas:
+    ContestCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [title, description, registrationStartsAt, registrationEndsAt, judgingStartsAt, judgingEndsAt, publicVoteLimit, allowParticipantVoting]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Required non-blank title.
+          x-field-extra-annotation: '@jakarta.validation.constraints.NotBlank'
+        description:
+          type: string
+          minLength: 1
+          maxLength: 5000
+          description: Required non-blank theme and contest rules.
+          x-field-extra-annotation: '@jakarta.validation.constraints.NotBlank'
+        registrationStartsAt:
+          type: string
+          format: date-time
+        registrationEndsAt:
+          type: string
+          format: date-time
+          description: Must be after registrationStartsAt; independent of judging dates.
+        judgingStartsAt:
+          type: string
+          format: date-time
+        judgingEndsAt:
+          type: string
+          format: date-time
+          description: Must be after judgingStartsAt; independent of registration dates.
+        publicVoteLimit:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Configured public vote limit.
+        allowParticipantVoting:
+          type: boolean
+          description: Explicit choice without a default.
+    ContestResponse:
+      type: object
+      additionalProperties: false
+      required: [id, organizerId, title, description, registrationStartsAt, registrationEndsAt, judgingStartsAt, judgingEndsAt, publicVoteLimit, allowParticipantVoting]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        organizerId:
+          type: string
+          format: uuid
+          readOnly: true
+          description: Local organizer profile ID resolved from JWT sub.
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          minLength: 1
+          maxLength: 5000
+        registrationStartsAt:
+          type: string
+          format: date-time
+        registrationEndsAt:
+          type: string
+          format: date-time
+        judgingStartsAt:
+          type: string
+          format: date-time
+        judgingEndsAt:
+          type: string
+          format: date-time
+        publicVoteLimit:
+          type: integer
+          format: int32
+          minimum: 1
+        allowParticipantVoting:
+          type: boolean
+    UserRole:
+      type: string
+      enum: [participant, organizer, evaluator, administrator]
+    UserProfileResponse:
+      type: object
+      additionalProperties: false
+      required: [id, keycloakSubject, username, email, roles]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        keycloakSubject:
+          type: string
+          description: Stable opaque Keycloak subject.
+          readOnly: true
+        username:
+          type: string
+          nullable: true
+          readOnly: true
+        email:
+          type: string
+          nullable: true
+          readOnly: true
+        roles:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/UserRole'
+    ProblemResponse:
+      type: object
+      required: [type, title, status, detail]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        detail:
+          type: string
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemResponse'
+    Unauthorized:
+      description: Authentication required
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemResponse'
+    Forbidden:
+      description: Insufficient permissions
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemResponse'
+    Unavailable:
+      description: Database unavailable
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemResponse'
+    InternalError:
+      description: Internal server error
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemResponse'
