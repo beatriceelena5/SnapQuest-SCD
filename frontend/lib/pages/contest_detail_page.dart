@@ -103,7 +103,12 @@ class _ContestDetailPageState extends State<ContestDetailPage> {
             style: Theme.of(context).textTheme.headlineMedium,
           ),
           const SizedBox(height: 20),
-          SelectableText(contest.data.description),
+          Semantics(
+            container: true,
+            label: contest.data.description,
+            excludeSemantics: true,
+            child: SelectableText(contest.data.description),
+          ),
           const Divider(),
           Text(
             'Registration Period',

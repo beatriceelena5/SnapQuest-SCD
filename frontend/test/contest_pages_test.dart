@@ -176,23 +176,32 @@ void main() {
   testWidgets(
     'participant has public list/details, without organizer controls',
     (tester) async {
-      roles = ['participant'];
-      contests.add(contestJson());
-      await openList(tester);
-      expect(find.text('Create Contest'), findsNothing);
-      await tester.tap(find.text('View Details'));
-      await tester.pumpAndSettle();
-      expect(find.text('Contest Details'), findsOneWidget);
-      expect(
-        find.text('The photography theme and descriptive rules.'),
-        findsOneWidget,
-      );
-      expect(find.text('Not Allowed'), findsOneWidget);
-      expect(methods, ['GET', 'GET']);
-      expect(find.byType(AppBar), findsOneWidget);
-      await tester.tap(find.text('Back to Contests'));
-      await tester.pumpAndSettle();
-      expect(find.text('Light'), findsOneWidget);
+      final semantics = tester.ensureSemantics();
+      try {
+        roles = ['participant'];
+        contests.add(contestJson());
+        await openList(tester);
+        expect(find.text('Create Contest'), findsNothing);
+        await tester.tap(find.text('View Details'));
+        await tester.pumpAndSettle();
+        expect(find.text('Contest Details'), findsOneWidget);
+        expect(
+          find.text('The photography theme and descriptive rules.'),
+          findsOneWidget,
+        );
+        expect(
+          find.bySemanticsLabel('The photography theme and descriptive rules.'),
+          findsOneWidget,
+        );
+        expect(find.text('Not Allowed'), findsOneWidget);
+        expect(methods, ['GET', 'GET']);
+        expect(find.byType(AppBar), findsOneWidget);
+        await tester.tap(find.text('Back to Contests'));
+        await tester.pumpAndSettle();
+        expect(find.text('Light'), findsOneWidget);
+      } finally {
+        semantics.dispose();
+      }
     },
   );
 
