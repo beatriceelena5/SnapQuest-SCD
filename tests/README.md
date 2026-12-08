@@ -17,4 +17,3 @@ Set `KEYCLOAK_ADMIN_PASSWORD_FILE` to an existing private file and use your stac
 STACK_NAME=snapquest-setup-check python3 -B tests/flutter_web_e2e.py
 ```
 `flutter_web_e2e.py` does not restart services; `keycloak_profile_e2e.py`, `contests_e2e.py` and `contests_browser_e2e.py` restart Contest Service and must run sequentially.
-Latest real E2E results: **NOT RUN** (the stack was stopped).
