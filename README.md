@@ -17,4 +17,4 @@ Local Flutter: `cd frontend && flutter run -d chrome --web-port 5173` (login/API
 Frontend release, from `frontend/`: `flutter build web --release --no-web-resources-cdn`.
 Configure public browser URLs with `--dart-define=KEYCLOAK_ISSUER=...` and `--dart-define=CONTEST_API_URL=...`; defaults target local Keycloak and Contest Service.
 
-[Tests](tests/README.md) · [Further documentation](docs/).
+[Tests](tests/README.md) 
